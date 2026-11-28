@@ -39,6 +39,16 @@ A Home Assistant integration to control and monitor heating recovery (boost) cyc
 
 ## 📥 Installation via HACS
 
+**One click:**
+
+[![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=ebozonne&repository=smartHRT-card2&category=integration)
+
+Download **SmartHRT Card 2**, restart Home Assistant, then:
+
+[![Open your Home Assistant instance and start setting up a new integration.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=smarthrt_card)
+
+**Manually:**
+
 1. Open **HACS** in Home Assistant.
 2. Top-right menu (three dots) → **Custom repositories**.
 3. Add the URL of this repository: `https://github.com/ebozonne/smartHRT-card2`
@@ -102,7 +112,7 @@ How the target hour is updated:
 
 ## 📝 Changelog
 
-**2.0.0 (beta)**: first version as an integration: card included, visual editor, ⏰ alarm link.
+**2.0.0 (beta)**: first version as an integration: card included, visual editor, ⏰ alarm link. Beta 2: one-click My Home Assistant buttons (README and card).
 
 ## 📄 License
 

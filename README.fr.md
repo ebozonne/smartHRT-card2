@@ -39,6 +39,16 @@ Une intégration Home Assistant pour piloter et suivre la relance du chauffage a
 
 ## 📥 Installation via HACS
 
+**En un clic :**
+
+[![Ouvrir votre instance Home Assistant et ouvrir un dépôt dans HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=ebozonne&repository=smartHRT-card2&category=integration)
+
+Téléchargez **SmartHRT Card 2**, redémarrez Home Assistant, puis :
+
+[![Ouvrir votre instance Home Assistant et commencer à configurer une nouvelle intégration.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=smarthrt_card)
+
+**À la main :**
+
 1. Ouvrez **HACS** dans Home Assistant.
 2. Menu en haut à droite (les trois petits points) → **Dépôts personnalisés**.
 3. Ajoutez l'URL de ce dépôt : `https://github.com/ebozonne/smartHRT-card2`
@@ -102,7 +112,7 @@ Mise à jour de l'heure cible :
 
 ## 📝 Changelog
 
-**2.0.0 (bêta)** : première version sous forme d'intégration : carte incluse, éditeur visuel, lien réveil ⏰.
+**2.0.0 (bêta)** : première version sous forme d'intégration : carte incluse, éditeur visuel, lien réveil ⏰. Bêta 2 : boutons « en un clic » My Home Assistant (README et carte).
 
 ## 📄 Licence
 
