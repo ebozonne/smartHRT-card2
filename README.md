@@ -1,13 +1,13 @@
 [![hacs_badge](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://github.com/hacs/integration)
 ![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.2%2B-41BDF5.svg)
-![Status](https://img.shields.io/badge/status-beta-yellow.svg)
+![Status](https://img.shields.io/badge/status-stable-brightgreen.svg)
 
 # SmartHRT Card 2
 
 **Read this in other languages:** [Français](README.fr.md) | [English](README.md)
 
 > [!IMPORTANT]
-> **Beta.** This integration replaces the [smartHRT-card](https://github.com/ebozonne/smartHRT-card) dashboard plugin. It provides the same card, plus the ⏰ **alarm link**: the target hour of a room follows your phone's next alarm.
+> This integration replaces the [smartHRT-card](https://github.com/ebozonne/smartHRT-card) dashboard plugin. It provides the same card, plus the ⏰ **alarm link**: the target hour of a room follows your phone's next alarm.
 
 ---
 
@@ -63,9 +63,6 @@ Download **SmartHRT Card 2**, restart Home Assistant, then:
 6. Restart Home Assistant.
 7. **Settings → Devices & services → Add integration → SmartHRT Card**. Nothing else is created at this step.
 
-> [!NOTE]
-> While SmartHRT Card 2 is in beta, enable the pre-releases for this repository in HACS to see the beta versions.
-
 ### 🔄 Coming from the smartHRT-card plugin
 
 1. Install this integration (steps above).
@@ -118,7 +115,7 @@ How the target hour is updated:
 
 ## 📝 Changelog
 
-**2.0.0 (beta)**: first version as an integration: card included, visual editor, ⏰ alarm link. Beta 2: one-click My Home Assistant buttons (README and card). Beta 3: reminder to remove the old dashboard plugin (card ⓘ button and a Repairs issue). Beta 4: expert chart axes readable with a light theme (Home Assistant theme colors), quick start video.
+**2.0.0**: first version as an integration: card included (nothing to declare in the Lovelace resources), visual editor, ⏰ alarm link, one-click My Home Assistant buttons (README and card), reminder to remove the old dashboard plugin (card ⓘ button and a Repairs issue), expert chart colors from the Home Assistant theme (light and dark), quick start video.
 
 ## 📄 License
 

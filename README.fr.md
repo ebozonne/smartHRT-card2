@@ -1,13 +1,13 @@
 [![hacs_badge](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://github.com/hacs/integration)
 ![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.2%2B-41BDF5.svg)
-![Statut](https://img.shields.io/badge/statut-b%C3%AAta-yellow.svg)
+![Statut](https://img.shields.io/badge/statut-stable-brightgreen.svg)
 
 # SmartHRT Card 2
 
 **Lire dans une autre langue :** [Français](README.fr.md) | [English](README.md)
 
 > [!IMPORTANT]
-> **Bêta.** Cette intégration remplace le plugin de tableau de bord [smartHRT-card](https://github.com/ebozonne/smartHRT-card). Elle fournit la même carte, plus le **lien réveil** ⏰ : l'heure cible d'une pièce suit la prochaine alarme de votre téléphone.
+> Cette intégration remplace le plugin de tableau de bord [smartHRT-card](https://github.com/ebozonne/smartHRT-card). Elle fournit la même carte, plus le **lien réveil** ⏰ : l'heure cible d'une pièce suit la prochaine alarme de votre téléphone.
 
 ---
 
@@ -63,9 +63,6 @@ Téléchargez **SmartHRT Card 2**, redémarrez Home Assistant, puis :
 6. Redémarrez Home Assistant.
 7. **Paramètres → Appareils et services → Ajouter une intégration → SmartHRT Card**. Rien d'autre n'est créé à cette étape.
 
-> [!NOTE]
-> Tant que SmartHRT Card 2 est en bêta, activez les pré-versions de ce dépôt dans HACS pour voir les versions bêta.
-
 ### 🔄 Si vous utilisez le plugin smartHRT-card
 
 1. Installez cette intégration (étapes ci-dessus).
@@ -118,7 +115,7 @@ Mise à jour de l'heure cible :
 
 ## 📝 Changelog
 
-**2.0.0 (bêta)** : première version sous forme d'intégration : carte incluse, éditeur visuel, lien réveil ⏰. Bêta 2 : boutons « en un clic » My Home Assistant (README et carte). Bêta 3 : rappel pour supprimer l'ancien plugin de tableau de bord (bouton ⓘ de la carte et alerte dans Réparations). Bêta 4 : axes du graphique expert lisibles en thème clair (couleurs du thème Home Assistant), vidéo de prise en main.
+**2.0.0** : première version sous forme d'intégration : carte incluse (rien à déclarer dans les ressources Lovelace), éditeur visuel, lien réveil ⏰, boutons « en un clic » My Home Assistant (README et carte), rappel pour supprimer l'ancien plugin de tableau de bord (bouton ⓘ de la carte et alerte dans Réparations), couleurs du graphique expert issues du thème Home Assistant (clair et sombre), vidéo de prise en main.
 
 ## 📄 Licence
 
