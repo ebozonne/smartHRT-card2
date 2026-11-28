@@ -42,5 +42,11 @@
         }
       }
     }
+  },
+  "issues": {
+    "legacy_plugin_installed": {
+      "title": "L'ancien plugin de tableau de bord SmartHRT Card est encore installé",
+      "description": "L'intégration SmartHRT Card fournit maintenant la carte. L'ancien plugin de tableau de bord « SmartHRT Card » n'est plus utile et peut charger une carte périmée.\n\nDans HACS, ouvrez le plugin de tableau de bord « SmartHRT Card » (bouton « En savoir plus »), puis ⋮ → Supprimer, et rechargez la page. Vos tableaux de bord continuent de fonctionner sans changement."
+    }
   }
 }

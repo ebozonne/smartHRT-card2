@@ -112,7 +112,7 @@ Mise à jour de l'heure cible :
 
 ## 📝 Changelog
 
-**2.0.0 (bêta)** : première version sous forme d'intégration : carte incluse, éditeur visuel, lien réveil ⏰. Bêta 2 : boutons « en un clic » My Home Assistant (README et carte).
+**2.0.0 (bêta)** : première version sous forme d'intégration : carte incluse, éditeur visuel, lien réveil ⏰. Bêta 2 : boutons « en un clic » My Home Assistant (README et carte). Bêta 3 : rappel pour supprimer l'ancien plugin de tableau de bord (bouton ⓘ de la carte et alerte dans Réparations).
 
 ## 📄 Licence
 

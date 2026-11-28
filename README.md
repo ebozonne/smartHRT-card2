@@ -112,7 +112,7 @@ How the target hour is updated:
 
 ## 📝 Changelog
 
-**2.0.0 (beta)**: first version as an integration: card included, visual editor, ⏰ alarm link. Beta 2: one-click My Home Assistant buttons (README and card).
+**2.0.0 (beta)**: first version as an integration: card included, visual editor, ⏰ alarm link. Beta 2: one-click My Home Assistant buttons (README and card). Beta 3: reminder to remove the old dashboard plugin (card ⓘ button and a Repairs issue).
 
 ## 📄 License
 

@@ -42,5 +42,11 @@
         }
       }
     }
+  },
+  "issues": {
+    "legacy_plugin_installed": {
+      "title": "El antiguo plugin de panel SmartHRT Card sigue instalado",
+      "description": "La integración SmartHRT Card proporciona ahora la tarjeta. El antiguo plugin de panel «SmartHRT Card» ya no es necesario y puede cargar una tarjeta obsoleta.\n\nEn HACS, abra el plugin de panel «SmartHRT Card» (botón «Más información»), luego ⋮ → Eliminar, y recargue la página. Sus paneles siguen funcionando sin cambios."
+    }
   }
 }

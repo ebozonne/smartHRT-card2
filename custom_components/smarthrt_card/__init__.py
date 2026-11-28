@@ -38,6 +38,7 @@ from .const import (
     SMARTHRT_DOMAIN,
 )
 from .follower import AlarmFollower
+from .legacy import async_setup_legacy_check
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -97,6 +98,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartHRTCardConfigEntry)
     for follower in followers.values():
         follower.async_start()
         entry.async_on_unload(follower.async_stop)
+
+    # Repairs issue while the old smartHRT-card dashboard plugin is still installed
+    for unsub in async_setup_legacy_check(hass):
+        entry.async_on_unload(unsub)
 
     async def link_alarm(call: ServiceCall) -> None:
         """Card ⏰ button: create the link for the card's SmartHRT instance, or switch it on."""

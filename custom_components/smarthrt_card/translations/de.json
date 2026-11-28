@@ -42,5 +42,11 @@
         }
       }
     }
+  },
+  "issues": {
+    "legacy_plugin_installed": {
+      "title": "Das alte Dashboard-Plugin SmartHRT Card ist noch installiert",
+      "description": "Die Integration SmartHRT Card stellt die Karte jetzt bereit. Das alte Dashboard-Plugin „SmartHRT Card“ wird nicht mehr benötigt und kann eine veraltete Karte laden.\n\nÖffnen Sie in HACS das Dashboard-Plugin „SmartHRT Card“ (Schaltfläche „Mehr erfahren“), dann ⋮ → Entfernen, und laden Sie die Seite neu. Ihre Dashboards funktionieren unverändert weiter."
+    }
   }
 }
