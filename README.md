@@ -19,9 +19,7 @@ A Home Assistant integration to control and monitor heating recovery (boost) cyc
 
 ## 📸 Screenshots
 
-| Main Interface | Expert Mode (RCth Analysis) |
-| -------- | -------- |
-| ![Main Interface](images/smarthrt_front.jpg) | ![Expert Mode](images/smarthrt_back.jpg) |
+![Main interface and expert mode (RCth analysis)](images/smarthrt-card-lovelace.png)
 
 ## ✨ Features
 
@@ -36,6 +34,14 @@ A Home Assistant integration to control and monitor heating recovery (boost) cyc
 * **Dark/Light mode**: automatically adapts to your dashboard theme.
 
 ![Features](images/explanations.png)
+
+## 🎬 Quick start
+
+Subtitled video (1 min 36): add a SmartHRT room, add the card with the visual editor, expert mode, ⏰ alarm link.
+
+[![Quick start video](images/demo-en-poster.png)](video/demo-en.mp4)
+
+Video file: [video/demo-en.mp4](video/demo-en.mp4).
 
 ## 📥 Installation via HACS
 
@@ -112,7 +118,7 @@ How the target hour is updated:
 
 ## 📝 Changelog
 
-**2.0.0 (beta)**: first version as an integration: card included, visual editor, ⏰ alarm link. Beta 2: one-click My Home Assistant buttons (README and card). Beta 3: reminder to remove the old dashboard plugin (card ⓘ button and a Repairs issue).
+**2.0.0 (beta)**: first version as an integration: card included, visual editor, ⏰ alarm link. Beta 2: one-click My Home Assistant buttons (README and card). Beta 3: reminder to remove the old dashboard plugin (card ⓘ button and a Repairs issue). Beta 4: expert chart axes readable with a light theme (Home Assistant theme colors), quick start video.
 
 ## 📄 License
 

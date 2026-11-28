@@ -19,9 +19,7 @@ Une intégration Home Assistant pour piloter et suivre la relance du chauffage a
 
 ## 📸 Captures d'écran
 
-| Interface principale | Mode expert (analyse RCth) |
-| -------- | -------- |
-| ![Interface principale](images/smarthrt_front.jpg) | ![Mode expert](images/smarthrt_back.jpg) |
+![Interface principale et mode expert (analyse RCth)](images/smarthrt-card-lovelace.png)
 
 ## ✨ Fonctionnalités
 
@@ -35,7 +33,15 @@ Une intégration Home Assistant pour piloter et suivre la relance du chauffage a
 * **Toutes langues** : les entités sont retrouvées par l'appareil SmartHRT, pas par leur nom traduit.
 * **Mode sombre/clair** : adaptation automatique au thème du tableau de bord.
 
-![Fonctionnalités](images/explanations.png)
+![Fonctionnalités](images/explanations_fr.png)
+
+## 🎬 Prise en main rapide
+
+Vidéo sous-titrée (1 min 36) : ajout d'une pièce SmartHRT, ajout de la carte avec l'éditeur visuel, mode expert, lien réveil ⏰.
+
+[![Vidéo de prise en main rapide](images/demo-fr-poster.png)](video/demo-fr.mp4)
+
+Fichier vidéo : [video/demo-fr.mp4](video/demo-fr.mp4).
 
 ## 📥 Installation via HACS
 
@@ -112,7 +118,7 @@ Mise à jour de l'heure cible :
 
 ## 📝 Changelog
 
-**2.0.0 (bêta)** : première version sous forme d'intégration : carte incluse, éditeur visuel, lien réveil ⏰. Bêta 2 : boutons « en un clic » My Home Assistant (README et carte). Bêta 3 : rappel pour supprimer l'ancien plugin de tableau de bord (bouton ⓘ de la carte et alerte dans Réparations).
+**2.0.0 (bêta)** : première version sous forme d'intégration : carte incluse, éditeur visuel, lien réveil ⏰. Bêta 2 : boutons « en un clic » My Home Assistant (README et carte). Bêta 3 : rappel pour supprimer l'ancien plugin de tableau de bord (bouton ⓘ de la carte et alerte dans Réparations). Bêta 4 : axes du graphique expert lisibles en thème clair (couleurs du thème Home Assistant), vidéo de prise en main.
 
 ## 📄 Licence
 
