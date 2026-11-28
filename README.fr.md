@@ -39,9 +39,9 @@ Une intégration Home Assistant pour piloter et suivre la relance du chauffage a
 
 Vidéo sous-titrée (1 min 36) : ajout d'une pièce SmartHRT, ajout de la carte avec l'éditeur visuel, mode expert, lien réveil ⏰.
 
-[![Vidéo de prise en main rapide](images/demo-fr-poster.png)](video/demo-fr.mp4)
+[![Vidéo de prise en main rapide](images/demo-fr-poster.png)](https://cdn.jsdelivr.net/gh/ebozonne/smartHRT-card2@main/video/demo-fr.mp4)
 
-Fichier vidéo : [video/demo-fr.mp4](video/demo-fr.mp4).
+Cliquer sur l'image pour lire la vidéo dans le navigateur. Fichier dans le dépôt : [video/demo-fr.mp4](video/demo-fr.mp4).
 
 ## 📥 Installation via HACS
 

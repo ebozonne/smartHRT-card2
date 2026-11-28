@@ -39,9 +39,9 @@ A Home Assistant integration to control and monitor heating recovery (boost) cyc
 
 Subtitled video (1 min 36): add a SmartHRT room, add the card with the visual editor, expert mode, ⏰ alarm link.
 
-[![Quick start video](images/demo-en-poster.png)](video/demo-en.mp4)
+[![Quick start video](images/demo-en-poster.png)](https://cdn.jsdelivr.net/gh/ebozonne/smartHRT-card2@main/video/demo-en.mp4)
 
-Video file: [video/demo-en.mp4](video/demo-en.mp4).
+Click the picture to play the video in the browser. File in the repository: [video/demo-en.mp4](video/demo-en.mp4).
 
 ## 📥 Installation via HACS
 
