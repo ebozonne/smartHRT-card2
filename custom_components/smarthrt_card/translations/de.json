@@ -1,0 +1,46 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "SmartHRT Card",
+        "description": "Stellt die SmartHRT-Karte bereit. Eine Weckerverknüpfung (die Zielzeit folgt dem nächsten Wecker eines Telefons) wird Raum für Raum über die ⏰-Schaltfläche der Karte erstellt."
+      }
+    },
+    "abort": {
+      "already_configured": "SmartHRT Card ist bereits eingerichtet.",
+      "no_smarthrt": "Keine SmartHRT-Instanz gefunden. Bitte zuerst SmartHRT installieren und einrichten."
+    }
+  },
+  "device": {
+    "alarm_link": {
+      "name": "SmartHRT Wecker {room}"
+    }
+  },
+  "entity": {
+    "switch": {
+      "follow_alarm": {
+        "name": "Ziel folgt Wecker"
+      }
+    },
+    "select": {
+      "alarm_source": {
+        "name": "Weckerquelle",
+        "state": {
+          "none": "Keine"
+        }
+      }
+    }
+  },
+  "services": {
+    "link_alarm": {
+      "name": "Wecker verknüpfen",
+      "description": "Erstellt (oder aktiviert) die Weckerverknüpfung einer SmartHRT-Instanz: ihre Zielzeit folgt dem nächsten Wecker eines Telefons.",
+      "fields": {
+        "target_entity": {
+          "name": "Zielzeit-Entität",
+          "description": "Die SmartHRT-Zielzeit-Entität (time) des Raums."
+        }
+      }
+    }
+  }
+}

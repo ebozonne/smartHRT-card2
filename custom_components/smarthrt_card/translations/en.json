@@ -1,0 +1,46 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "SmartHRT Card",
+        "description": "Serves the SmartHRT card. An alarm link (target hour follows a phone's next alarm) is created from the card's ⏰ button, room by room."
+      }
+    },
+    "abort": {
+      "already_configured": "SmartHRT Card is already configured.",
+      "no_smarthrt": "No SmartHRT instance found. Install and configure SmartHRT first."
+    }
+  },
+  "device": {
+    "alarm_link": {
+      "name": "SmartHRT alarm {room}"
+    }
+  },
+  "entity": {
+    "switch": {
+      "follow_alarm": {
+        "name": "Target follows alarm"
+      }
+    },
+    "select": {
+      "alarm_source": {
+        "name": "Alarm source",
+        "state": {
+          "none": "None"
+        }
+      }
+    }
+  },
+  "services": {
+    "link_alarm": {
+      "name": "Link alarm",
+      "description": "Creates (or switches on) the alarm link of a SmartHRT instance: its target hour follows a phone's next alarm.",
+      "fields": {
+        "target_entity": {
+          "name": "Target hour entity",
+          "description": "The SmartHRT target hour (time) entity of the room."
+        }
+      }
+    }
+  }
+}

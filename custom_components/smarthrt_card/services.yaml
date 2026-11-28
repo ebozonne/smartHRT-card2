@@ -1,0 +1,8 @@
+link_alarm:
+  fields:
+    target_entity:
+      required: true
+      selector:
+        entity:
+          integration: smarthrt
+          domain: time

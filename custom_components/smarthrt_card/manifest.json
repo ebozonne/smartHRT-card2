@@ -1,0 +1,14 @@
+{
+  "domain": "smarthrt_card",
+  "name": "SmartHRT Card",
+  "after_dependencies": ["smarthrt"],
+  "codeowners": ["@ebozonne"],
+  "config_flow": true,
+  "dependencies": ["http", "frontend"],
+  "documentation": "https://github.com/ebozonne/smartHRT-card2",
+  "integration_type": "service",
+  "iot_class": "calculated",
+  "issue_tracker": "https://github.com/ebozonne/smartHRT-card2/issues",
+  "requirements": [],
+  "version": "2.0.0b1"
+}

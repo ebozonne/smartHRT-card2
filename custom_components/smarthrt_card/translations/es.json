@@ -1,0 +1,46 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "SmartHRT Card",
+        "description": "Proporciona la tarjeta SmartHRT. Un enlace de alarma (la hora objetivo sigue la próxima alarma de un teléfono) se crea habitación por habitación desde el botón ⏰ de la tarjeta."
+      }
+    },
+    "abort": {
+      "already_configured": "SmartHRT Card ya está configurado.",
+      "no_smarthrt": "No se encontró ninguna instancia de SmartHRT. Instale y configure SmartHRT primero."
+    }
+  },
+  "device": {
+    "alarm_link": {
+      "name": "SmartHRT alarma {room}"
+    }
+  },
+  "entity": {
+    "switch": {
+      "follow_alarm": {
+        "name": "Objetivo según alarma"
+      }
+    },
+    "select": {
+      "alarm_source": {
+        "name": "Fuente de alarma",
+        "state": {
+          "none": "Ninguna"
+        }
+      }
+    }
+  },
+  "services": {
+    "link_alarm": {
+      "name": "Vincular alarma",
+      "description": "Crea (o activa) el enlace de alarma de una instancia SmartHRT: su hora objetivo sigue la próxima alarma de un teléfono.",
+      "fields": {
+        "target_entity": {
+          "name": "Entidad de hora objetivo",
+          "description": "La entidad de hora objetivo (time) SmartHRT de la habitación."
+        }
+      }
+    }
+  }
+}

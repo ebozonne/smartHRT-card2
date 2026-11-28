@@ -1,0 +1,46 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "SmartHRT Card",
+        "description": "Fournit la carte SmartHRT. Un lien réveil (l'heure cible suit la prochaine alarme d'un téléphone) se crée pièce par pièce depuis le bouton ⏰ de la carte."
+      }
+    },
+    "abort": {
+      "already_configured": "SmartHRT Card est déjà configuré.",
+      "no_smarthrt": "Aucune instance SmartHRT trouvée. Installez et configurez SmartHRT d'abord."
+    }
+  },
+  "device": {
+    "alarm_link": {
+      "name": "SmartHRT alarme {room}"
+    }
+  },
+  "entity": {
+    "switch": {
+      "follow_alarm": {
+        "name": "Cible sur réveil"
+      }
+    },
+    "select": {
+      "alarm_source": {
+        "name": "Source réveil",
+        "state": {
+          "none": "Aucune"
+        }
+      }
+    }
+  },
+  "services": {
+    "link_alarm": {
+      "name": "Lier le réveil",
+      "description": "Crée (ou active) le lien réveil d'une instance SmartHRT : son heure cible suit la prochaine alarme d'un téléphone.",
+      "fields": {
+        "target_entity": {
+          "name": "Entité heure cible",
+          "description": "L'entité heure cible (time) SmartHRT de la pièce."
+        }
+      }
+    }
+  }
+}

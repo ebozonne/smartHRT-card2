@@ -1,0 +1,46 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "SmartHRT Card",
+        "description": "Fornisce la scheda SmartHRT. Un collegamento sveglia (l'ora obiettivo segue la prossima sveglia di un telefono) si crea stanza per stanza dal pulsante ⏰ della scheda."
+      }
+    },
+    "abort": {
+      "already_configured": "SmartHRT Card è già configurato.",
+      "no_smarthrt": "Nessuna istanza SmartHRT trovata. Installare e configurare prima SmartHRT."
+    }
+  },
+  "device": {
+    "alarm_link": {
+      "name": "SmartHRT sveglia {room}"
+    }
+  },
+  "entity": {
+    "switch": {
+      "follow_alarm": {
+        "name": "Obiettivo su sveglia"
+      }
+    },
+    "select": {
+      "alarm_source": {
+        "name": "Sorgente sveglia",
+        "state": {
+          "none": "Nessuna"
+        }
+      }
+    }
+  },
+  "services": {
+    "link_alarm": {
+      "name": "Collega sveglia",
+      "description": "Crea (o attiva) il collegamento sveglia di un'istanza SmartHRT: la sua ora obiettivo segue la prossima sveglia di un telefono.",
+      "fields": {
+        "target_entity": {
+          "name": "Entità ora obiettivo",
+          "description": "L'entità ora obiettivo (time) SmartHRT della stanza."
+        }
+      }
+    }
+  }
+}
