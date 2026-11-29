@@ -25,7 +25,7 @@ Une intégration Home Assistant pour piloter et suivre la relance du chauffage a
 
 * **Carte incluse** : la carte est chargée par l'intégration. Rien à déclarer dans les ressources Lovelace, aucune version à incrémenter après une mise à jour.
 * **Éditeur visuel** : choix de l'instance SmartHRT dans une liste, nom, plage de température, historique du graphique expert. Pas besoin de YAML.
-* **Lien réveil ⏰** : l'heure cible suit la prochaine alarme d'un téléphone (application Home Assistant Companion), pièce par pièce.
+* **Lien réveil ⏰** : l'heure cible suit une prochaine alarme (téléphone avec l'application Home Assistant Companion, ou tout capteur `*_next_alarm`), pièce par pièce.
 * **🔥 Automation de chauffage** *(bêta)* : SmartHRT calcule quand chauffer, cette automation pilote les radiateurs de la pièce. Créée depuis la carte, rien à saisir.
 * **Contrôle intuitif** : arc tactile pour régler la température de consigne.
 * **Verrouillage de sécurité** : évite les mauvaises manipulations sur l'écran tactile.
@@ -100,12 +100,12 @@ name: 🛁 Salle de bain
 ## ⏰ Lien réveil
 
 > [!NOTE]
-> Nécessite l'application Home Assistant Companion sur le téléphone, avec le capteur **Prochaine alarme** activé (`sensor.<téléphone>_next_alarm`).
+> Nécessite un capteur horodaté dont l'entity_id contient `next_alarm` : le capteur **Prochaine alarme** de l'application Home Assistant Companion (Android), ou le vôtre (raccourci iPhone, réveil connecté…), par ex. `sensor.mon_reveil_next_alarm`.
 
 1. Sur la carte, ouvrez **🎯 Cible**, puis appuyez sur **⏰ Réveil**.
 2. Un appareil **SmartHRT alarme <pièce>** est créé, avec :
    * un interrupteur **Cible sur réveil** ;
-   * un sélecteur **Source réveil** : le capteur `*_next_alarm` du téléphone (présélectionné s'il n'y a qu'un téléphone).
+   * un sélecteur **Source réveil** : le capteur `*_next_alarm` (présélectionné s'il n'y en a qu'un).
 3. Appuyez de nouveau sur ⏰ pour activer ou désactiver le lien. Pour retirer le lien, supprimez l'appareil.
 
 Mise à jour de l'heure cible :
@@ -134,18 +134,10 @@ Ce que fait l'automation (c'est aussi le schéma à suivre pour votre propre aut
    │ PRÉCHAUFFE  │ ARRÊT            │ RELANCE      │ CIBLE      │ ARRÊT
 ───●─────────────●──── nuit ────────●──────────────●────────────●────→ temps
    → normal      → arrêt            → boost        → normal     → arrêt
-   (option)                                                     (option)
-
- → normal, → boost   seulement si  mode intelligent = on
-                                   ∧ interrupteur général (option) dans l'état autorisé
-                                   ∧ PRÉCHAUFFE : mode adaptatif = on
- → arrêt             toujours (désactiver l'automation pour l'arrêter)
-
- chauffage     → normal          → boost           → arrêt
- interrupteur  on                on                off
- fil pilote    comfort ¹         comfort ¹         frost_protection ¹
- climate       heat +prérégl. ¹  heat +prérégl. ¹  off
- ¹ réglé dans la carte · N = 30 min, M = 5 min par défaut
+- CHAUFFAGE normal & boost seulement si mode_intelligent = on
+- PRÉCHAUFFE optionnelle mais recommandée et suit automatiquement mode_adaptatif = on
+- STOP (arrêt) toujours
+- HEURE décalage peut se régler dans la carte (par défaut N = 30 min, M = 5 min)
 ```
 
 * La **PRÉCHAUFFE** sert l'apprentissage : la pièce entame la nuit en régime permanent, et SmartHRT apprend le RCth sur une décroissance propre.

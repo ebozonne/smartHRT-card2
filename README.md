@@ -25,7 +25,7 @@ A Home Assistant integration to control and monitor heating recovery (boost) cyc
 
 * **Card included**: the card is loaded by the integration. Nothing to declare in the Lovelace resources, no version to bump after an update.
 * **Visual editor**: pick the SmartHRT instance from a list, set the name, the temperature range and the expert chart history. No YAML needed.
-* **⏰ Alarm link**: the target hour follows the next alarm of a phone (Home Assistant Companion app), room by room.
+* **⏰ Alarm link**: the target hour follows a next alarm (phone with the Home Assistant Companion app, or any `*_next_alarm` sensor), room by room.
 * **🔥 Heating automation** *(beta)*: SmartHRT computes when to heat, this automation drives the heaters of the room. Created from the card, nothing to type.
 * **Intuitive control**: touch-friendly arc to adjust the target temperature setpoint.
 * **Safety lock**: prevents accidental changes on the touchscreen.
@@ -100,12 +100,12 @@ name: 🛁 Bathroom
 ## ⏰ Alarm link
 
 > [!NOTE]
-> Requires the Home Assistant Companion app on the phone, with the **Next alarm** sensor enabled (`sensor.<phone>_next_alarm`).
+> Needs a timestamp sensor whose entity_id contains `next_alarm`: the **Next alarm** sensor of the Home Assistant Companion app (Android), or your own (iPhone shortcut, connected alarm clock…), e.g. `sensor.my_alarm_next_alarm`.
 
 1. On the card, open **🎯 Target**, then press **⏰ Alarm**.
 2. A device **SmartHRT alarm <room>** is created, with:
    * a switch **Target follows alarm**;
-   * a select **Alarm source**: the phone's `*_next_alarm` sensor (pre-selected when there is only one phone).
+   * a select **Alarm source**: the `*_next_alarm` sensor (pre-selected when there is only one).
 3. Press ⏰ again to switch the link on or off. To remove the link, delete the device.
 
 How the target hour is updated:
@@ -134,18 +134,10 @@ What the automation does (also the pattern to follow for your own automation):
    │ PREHEAT   │ STOP               │ RECOVERY     │ TARGET     │ STOP
 ───●───────────●────── night ───────●──────────────●────────────●────→ time
    → normal    → off                → boost        → normal     → off
-   (option)                                                     (option)
-
- → normal, → boost   only if  smart heating = on
-                              ∧ main switch (option) in its allowed state
-                              ∧ PREHEAT: adaptive mode = on
- → off               always (disable the automation to stop it)
-
- heater        → normal          → boost           → off
- switch        on                on                off
- pilot wire    comfort ¹         comfort ¹         frost_protection ¹
- climate       heat (+preset ¹)  heat (+preset ¹)  off
- ¹ set in the card · N = 30 min, M = 5 min by default
+- HEATING normal & boost only if smart_heating = on
+- PREHEAT optional but recommended and follows adaptive mode = on
+- STOP (off) always apply
+- TIME offset can be set in the card (default N = 30 min, M = 5 min)
 ```
 
 * **PREHEAT** is for learning: the room starts the night in steady state, so SmartHRT learns RCth from a clean temperature decay.
