@@ -26,6 +26,7 @@ Une intégration Home Assistant pour piloter et suivre la relance du chauffage a
 * **Carte incluse** : la carte est chargée par l'intégration. Rien à déclarer dans les ressources Lovelace, aucune version à incrémenter après une mise à jour.
 * **Éditeur visuel** : choix de l'instance SmartHRT dans une liste, nom, plage de température, historique du graphique expert. Pas besoin de YAML.
 * **Lien réveil ⏰** : l'heure cible suit la prochaine alarme d'un téléphone (application Home Assistant Companion), pièce par pièce.
+* **🔥 Automation de chauffage** *(bêta)* : SmartHRT calcule quand chauffer, cette automation pilote les radiateurs de la pièce. Créée depuis la carte, rien à saisir.
 * **Contrôle intuitif** : arc tactile pour régler la température de consigne.
 * **Verrouillage de sécurité** : évite les mauvaises manipulations sur l'écran tactile.
 * **Affichage des statuts** : état courant (chauffe, relance, lag, etc.) et temps avant le prochain événement (arrêt du chauffage le jour, relance la nuit).
@@ -69,7 +70,7 @@ Téléchargez **SmartHRT Card 2**, redémarrez Home Assistant, puis :
 2. HACS : supprimez l'ancien plugin de tableau de bord **SmartHRT Card**, puis rechargez la page.
 
 > [!TIP]
-> Vos tableaux de bord continuent de fonctionner sans changement : le type de carte reste `custom:smarthrt-card`, et les configurations `prefix:` sont toujours acceptées. Ouvrez une carte dans l'éditeur visuel pour la passer au choix de l'appareil SmartHRT.
+> Vos tableaux de bord continuent de fonctionner sans changement : le type de carte reste `custom:smarthrt-card`, et les configurations `prefix:` restent le format standard.
 
 ## ⚙️ Configuration de la carte
 
@@ -79,7 +80,7 @@ Ajoutez une carte depuis le tableau de bord (**Ajouter une carte → SmartHRT Ca
 grid_options:
   columns: 6
 type: custom:smarthrt-card
-device_id: <appareil SmartHRT>
+prefix: sdb
 name: 🛁 Salle de bain
 ```
 
@@ -87,13 +88,14 @@ name: 🛁 Salle de bain
 
 | Paramètre | Exemple | Description |
 | -------- | -------- | -------- |
-| `device_id:` | *(renseigné par l'éditeur visuel)* | L'instance SmartHRT (appareil). `device_id` ou `prefix` requis |
-| `prefix:` | `salon` | Ancienne forme : le nom de l'instance SmartHRT (préfixe des entity_id) |
+| `prefix:` | `salon` | **REQUIS** : l'instance SmartHRT, par le début de ses entity_id (`sensor.salon_…`). Renseigné par l'éditeur visuel. Comme `entity:` dans les cartes Home Assistant : un appareil SmartHRT recréé avec le même nom est retrouvé |
+| `device_id:` | *(configurations 2.0)* | Alternative à `prefix` : l'identifiant de l'appareil SmartHRT. Il change si l'appareil est recréé |
 | `name:` | `Mon salon` | **FACULTATIF** : titre affiché sur la carte (défaut : nom de l'appareil) |
 | `min_temp:` | `13` | **FACULTATIF** : température minimale sur l'arc (défaut : 13) |
 | `max_temp:` | `26` | **FACULTATIF** : température maximale sur l'arc (défaut : 26) |
 | `history_days:` | `10` | **FACULTATIF** : historique du graphique expert en jours (défaut : 10) |
 | `alarm:` | `true` | **FACULTATIF** : affiche le bouton lien réveil ⏰ (défaut : true) |
+| `automation:` | `none` | **FACULTATIF** : automation de chauffage de la pièce. Absent : l'automation SmartHRT (ci-dessous) ; `automation.mon_chauffage` : votre propre automation ; `none` : pas d'automation |
 
 ## ⏰ Lien réveil
 
@@ -113,7 +115,46 @@ Mise à jour de l'heure cible :
 * seule une alarme d'**aujourd'hui ou de demain** est utilisée ; sinon la dernière heure cible est conservée ;
 * rien ne change pendant une relance.
 
+## 🔥 Automation de chauffage (bêta)
+
+> [!NOTE]
+> Bêta : activez les pré-versions de ce dépôt dans HACS pour voir les versions bêta.
+
+SmartHRT calcule **quand** chauffer ; il ne commande pas les radiateurs. Une automation par pièce s'en charge, créée depuis la carte avec le blueprint inclus dans l'intégration (`smarthrt_card/smarthrt_heating.yaml`, installé et mis à jour par l'intégration).
+
+1. Sur la carte, ouvrez le **mode expert**, puis appuyez sur le bouton **thermostat** (administrateurs).
+2. Choisissez **automation SmartHRT**, **mon automation** ou **pas d'automation**. Le choix est enregistré dans la carte (`automation:`).
+3. Automation SmartHRT : choisissez les radiateurs (un ou plusieurs : interrupteur, fil pilote `select`, `climate`), les options, puis **Créer l'automation**. Les entités SmartHRT sont remplies par la carte.
+4. Pour la corriger : même bouton, modifiez les valeurs, **Mettre à jour l'automation**.
+
+Ce que fait l'automation (c'est aussi le schéma à suivre pour votre propre automation) :
+
+```text
+ coupure − N    coupure       heating_process    cible      cible + M
+   │ PRÉCHAUFFE  │ ARRÊT            │ RELANCE      │ CIBLE      │ ARRÊT
+───●─────────────●──── nuit ────────●──────────────●────────────●────→ temps
+   → normal      → arrêt            → boost        → normal     → arrêt
+   (option)                                                     (option)
+
+ → normal, → boost   seulement si  mode intelligent = on
+                                   ∧ interrupteur général (option) dans l'état autorisé
+                                   ∧ PRÉCHAUFFE : mode adaptatif = on
+ → arrêt             toujours (désactiver l'automation pour l'arrêter)
+
+ chauffage     → normal          → boost           → arrêt
+ interrupteur  on                on                off
+ fil pilote    comfort ¹         comfort ¹         frost_protection ¹
+ climate       heat +prérégl. ¹  heat +prérégl. ¹  off
+ ¹ réglé dans la carte · N = 30 min, M = 5 min par défaut
+```
+
+* La **PRÉCHAUFFE** sert l'apprentissage : la pièce entame la nuit en régime permanent, et SmartHRT apprend le RCth sur une décroissance propre.
+* L'**ARRÊT après l'heure cible** : l'inertie de la pièce maintient la température un moment. À désactiver si un calendrier de chauffage prend le relais la journée.
+* Seule la RELANCE suit un état SmartHRT ; les autres étapes suivent les heures réglées sur la carte.
+
 ## 📝 Changelog
+
+**2.1.0b1** *(bêta)* : 🔥 automation de chauffage créée depuis la carte (blueprint inclus) ; la carte désigne de nouveau l'instance SmartHRT par `prefix:`, un appareil recréé est donc retrouvé.
 
 **2.0.0** : première version sous forme d'intégration : carte incluse (rien à déclarer dans les ressources Lovelace), éditeur visuel, lien réveil ⏰, boutons « en un clic » My Home Assistant (README et carte), rappel pour supprimer l'ancien plugin de tableau de bord (bouton ⓘ de la carte et alerte dans Réparations), couleurs du graphique expert issues du thème Home Assistant (clair et sombre), vidéo de prise en main.
 

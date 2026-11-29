@@ -69,12 +69,44 @@ async def _async_register_frontend(hass: HomeAssistant) -> None:
     add_extra_js_url(hass, f"{FRONTEND_URL}/{FRONTEND_MODULE}?v={digest}")
 
 
+async def _async_install_blueprints(hass: HomeAssistant) -> None:
+    """Install (or update) the bundled blueprints in /config/blueprints/automation/smarthrt_card/.
+
+    The card's visual editor creates the room heating automation from this blueprint.
+    The files are managed by the integration (see their header); automations are
+    reloaded when a blueprint changed, so they use the new version.
+    """
+    src_dir = Path(__file__).parent / "blueprints"
+    dst_dir = Path(hass.config.path("blueprints", "automation", DOMAIN))
+
+    def _sync() -> bool:
+        changed = False
+        dst_dir.mkdir(parents=True, exist_ok=True)
+        for src in src_dir.glob("*.yaml"):
+            dst = dst_dir / src.name
+            data = src.read_bytes()
+            if not dst.exists() or dst.read_bytes() != data:
+                dst.write_bytes(data)
+                changed = True
+        return changed
+
+    try:
+        changed = await hass.async_add_executor_job(_sync)
+    except OSError as err:
+        _LOGGER.warning("Could not install the SmartHRT blueprints: %s", err)
+        return
+    if changed and hass.services.has_service("automation", "reload"):
+        _LOGGER.info("SmartHRT blueprints installed or updated in %s", dst_dir)
+        await hass.services.async_call("automation", "reload", blocking=False)
+
+
 def _links(entry: ConfigEntry) -> dict[str, dict]:
     return dict(entry.options.get(OPT_LINKS, {}))
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: SmartHRTCardConfigEntry) -> bool:
     await _async_register_frontend(hass)
+    await _async_install_blueprints(hass)
 
     @callback
     def persist(follower: AlarmFollower) -> None:

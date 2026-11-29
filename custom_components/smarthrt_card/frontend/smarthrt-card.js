@@ -3,8 +3,9 @@
  * Same file in the SmartHRT Card integration (smartHRT-card2, frontend/) and in the
  * legacy smartHRT-card dashboard plugin (dist/).
  * type: custom:smarthrt-card
- * device_id: abc123  # SmartHRT device (set by the visual editor) — preferred
- * prefix: room       # legacy alternative: entity_id prefix of the SmartHRT instance
+ * prefix: room       # SmartHRT instance: prefix of its entity_ids (sensor.room_…), set by
+ *                    # the visual editor. A device recreated with the same name is found again.
+ * device_id: abc123  # alternative (2.0 configs): SmartHRT device id
  * name: Room         # optional (default: device name)
  * min_temp: 13       # optional, default 13 (display range only)
  * max_temp: 26       # optional, default 26 (display range only)
@@ -90,6 +91,43 @@ const SMARTHRT_EN_FALLBACK = {
   editor_max_temp: 'Max temperature',
   editor_history_days: 'Expert chart history (days)',
   editor_alarm: 'Alarm link button (⏰)',
+  title_automation: 'Heating automation',
+  editor_auto_title: 'Heating automation',
+  editor_auto_mode: 'Automation',
+  editor_auto_mode_smarthrt: 'SmartHRT automation (simple, recommended)',
+  editor_auto_mode_custom: 'My own automation',
+  editor_auto_mode_none: 'No automation',
+  editor_auto_note_smarthrt: 'Creates the automation that drives the heaters from SmartHRT: stop at the heating stop hour, boost at the recovery, normal heating at the target hour.',
+  editor_auto_note_custom: 'The card button opens your own automation.',
+  editor_auto_note_none: 'No heating automation: SmartHRT only computes the hours, the heaters are driven elsewhere.',
+  editor_auto_automation_entity: 'My automation',
+  editor_auto_heater: 'Heaters (switch, pilot wire or thermostat)',
+  editor_auto_heat_option: 'Pilot wire: normal',
+  editor_auto_boost_option: 'Pilot wire: recovery (boost)',
+  editor_auto_off_option: 'Pilot wire: stop',
+  editor_auto_normal_preset: 'Thermostat preset: normal',
+  editor_auto_boost_preset: 'Thermostat preset: recovery (boost)',
+  editor_auto_preheat: 'Learning preheat before the stop hour (recommended)',
+  editor_auto_preheat_minutes: 'Preheat duration',
+  editor_auto_stop_after_target: 'Stop after the target hour',
+  editor_auto_stop_after_target_minutes: 'Delay after the target hour',
+  editor_auto_main_switch: 'Main heating switch (optional, e.g. season)',
+  editor_auto_main_switch_state: 'State that allows heating',
+  editor_auto_create: 'Create the automation',
+  editor_auto_update: 'Update the automation',
+  editor_auto_exists_edit: 'The heating automation of this room exists: correct it below, then update it.',
+  editor_auto_other_choice: 'This dashboard cannot be saved from the card: edit the card (✎) to change this choice.',
+  editor_auto_save: 'Save',
+  editor_auto_saved: 'Saved',
+  editor_auto_exists: 'The heating automation of this room exists. Its options can be changed in the automation.',
+  editor_auto_open: 'Open in the Home Assistant automation editor',
+  editor_auto_admin: 'Only an administrator can set up the heating automation.',
+  editor_auto_missing: 'SmartHRT entities not found for this device.',
+  editor_auto_no_blueprint: 'Blueprint not found: update the SmartHRT Card integration, then restart Home Assistant.',
+  editor_auto_error: 'Error:',
+  help_auto_heater: 'Switch: on/off. Pilot wire: normal, boost (recovery) and stop options. Thermostat: heat mode on/off (optional presets). Several heaters: +.',
+  help_auto_preheat: 'Needed for learning: the room is in steady state at the stop hour, so SmartHRT measures a clean night temperature decay (RCth).',
+  help_auto_stop_after_target: 'Room inertia keeps the temperature for a while: choose the time you need (shower, breakfast…).',
   // Upgrade info shown when the card runs without the smarthrt_card integration
   title_info: 'New: alarm link — how to upgrade',
   info_title: 'SmartHRT Card is now an integration',
@@ -109,6 +147,7 @@ const SMARTHRT_EN_FALLBACK = {
   cleanup_step1: 'Press "Open the old plugin in HACS", then ⋮ → Remove.',
   cleanup_step2: 'Reload the page. Your dashboards keep working unchanged.',
   info_link_plugin: 'Open the old plugin in HACS',
+  editor_auto_preset_none: '— heat mode on/off only',
 };
 
 // My Home Assistant links (standard redirect service): open on the user's own instance.
@@ -221,8 +260,9 @@ class SmartHRTCard extends HTMLElement {
   }
 
   setConfig(config) {
+    this._rawConfig = config;
     if (!config.device_id && !config.prefix) {
-      throw new Error('SmartHRT Card: choose a SmartHRT instance ("device_id", or legacy "prefix").');
+      throw new Error('SmartHRT Card: choose a SmartHRT instance ("prefix" of its entities, e.g. prefix: kitchen).');
     }
     const prefix = config.prefix || '';
     this._config = {
@@ -235,21 +275,131 @@ class SmartHRTCard extends HTMLElement {
       // Expert chart: history window (days). The recorder keeps 10 days by default.
       history_days: Math.max(1, Math.min(60, Number(config.history_days) || 10)),
       alarm: config.alarm !== false,
+      automation: config.automation, // heating automation: absent, automation.xxx or none
       show_upgrade_info: config.show_upgrade_info === true, // test switch for the (i) panel
     };
     this._devIndexCache = null;
     // Config changed after first render (visual editor preview): rebuild the front face.
-    if (this._rendered) { this._rendered = false; this._expertMode = false; if (this._hass) this.hass = this._hass; }
+    if (this._autoScreen && this._autoPanel) { this._autoPanel.automation = config.automation; return; } // saved from the screen: stay there
+    if (this._rendered) { this._rendered = false; this._expertMode = false; this._autoScreen = false; if (this._hass) this.hass = this._hass; }
+  }
+
+  // ── Heating automation (expert mode button + in-card screen) ─────────
+  // Card option `automation`: absent = SmartHRT blueprint automation,
+  // automation.xxx = the user's own automation, none = no button.
+  _autoButtonVisible() {
+    if (!this._hass?.services?.smarthrt_card) return false; // the integration provides the blueprint
+    const { mode, entity } = smarthrtAutoMode(this._config.automation);
+    if (this._hass.user?.is_admin && this._deviceId()) return true;
+    if (mode === 'none') return false;
+    if (mode === 'custom') return !!this._hass.states[entity];
+    const dev = this._deviceId();
+    return !!dev && (!!smarthrtFindAuto(this._hass, dev) || !!this._hass.user?.is_admin);
+  }
+
+  /** Write card options (e.g. automation) into the dashboard config (storage dashboards). */
+  async _saveCardOptions(patch) {
+    const urlPath = !this._hass.panelUrl || this._hass.panelUrl === 'lovelace' ? null : this._hass.panelUrl;
+    const conf = await this._hass.callWS({ type: 'lovelace/config', url_path: urlPath });
+    const target = JSON.stringify(this._rawConfig);
+    const hits = [];
+    const walk = (o) => {
+      if (Array.isArray(o)) { o.forEach(walk); return; }
+      if (!o || typeof o !== 'object') return;
+      if (o.type === 'custom:smarthrt-card' && JSON.stringify(o) === target) hits.push(o);
+      Object.values(o).forEach(walk);
+    };
+    walk(conf);
+    if (hits.length !== 1) throw new Error('card not found');
+    for (const [k, v] of Object.entries(patch)) { if (v === undefined) delete hits[0][k]; else hits[0][k] = v; }
+    await this._hass.callWS({ type: 'lovelace/config/save', url_path: urlPath, config: conf });
+  }
+
+  _openAutomation() {
+    const admin = !!this._hass.user?.is_admin;
+    if (admin && this._deviceId()) { this._openAutoScreen(this._deviceId()); return; }
+    const moreInfo = (eid) => this.dispatchEvent(new CustomEvent('hass-more-info', { detail: { entityId: eid }, bubbles: true, composed: true }));
+    const { mode, entity } = smarthrtAutoMode(this._config.automation);
+    if (mode === 'custom') {
+      const id = this._hass.states[entity]?.attributes?.id;
+      if (admin && id) smarthrtNavigate(`/config/automation/edit/${id}`); else moreInfo(entity);
+      return;
+    }
+    const dev = this._deviceId();
+    if (!dev) return;
+    const st = smarthrtFindAuto(this._hass, dev);
+    if (st) {
+      if (admin) smarthrtNavigate(`/config/automation/edit/${st.attributes.id}`); else moreInfo(st.entity_id);
+      return;
+    }
+    if (admin) this._openAutoScreen(dev); // missing automation: creation screen
+  }
+
+  /** Configuration screen inside the card (normal page scroll, back arrow). */
+  _openAutoScreen(dev) {
+    this._autoScreen = true;
+    this.shadowRoot.innerHTML = `
+      <style>
+        :host { display: block; }
+        .as-inner { padding: 8px 12px 16px; color: var(--primary-text-color); }
+        .as-head { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+        .as-back { background: none; border: none; cursor: pointer; color: var(--primary-text-color); padding: 4px; line-height: 0; }
+        .as-title { font-size: 0.85em; font-weight: 700; text-transform: uppercase; color: var(--secondary-text-color); }
+      </style>
+      <ha-card><div class="as-inner">
+        <div class="as-head">
+          <button class="as-back" id="as-back" title="${this._tr('title_back')}"><ha-icon icon="mdi:arrow-left"></ha-icon></button>
+          <span class="as-title">${smarthrtT('editor_auto_title')} — ${this._displayName()}</span>
+        </div>
+        <div id="as-body"></div>
+      </div></ha-card>`;
+    if (!this._autoPanel) {
+      this._autoPanel = document.createElement('smarthrt-auto-panel');
+      this._autoPanel.style.display = 'block';
+      this._autoPanel.editable = true;
+      this._autoPanel.addEventListener('smarthrt-automation-changed', async (ev) => {
+        ev.stopPropagation();
+        const { mode, value } = ev.detail;
+        if (mode === 'custom' && !value) return; // wait for the automation choice
+        try {
+          await this._saveCardOptions({ automation: mode === 'smarthrt' ? undefined : value });
+          this._autoPanel.showMessage(`✔ ${smarthrtT('editor_auto_saved')}`);
+        } catch (_) {
+          this._autoPanel.showMessage(smarthrtT('editor_auto_other_choice'));
+        }
+      });
+    }
+    this._autoPanel.automation = this._config.automation;
+    this._autoPanel.room = this._config.name;
+    this._autoPanel.hass = this._hass;
+    this._autoPanel.deviceId = dev;
+    this.shadowRoot.getElementById('as-body').appendChild(this._autoPanel);
+    this.shadowRoot.getElementById('as-back').addEventListener('click', () => this._closeAutoScreen());
+    this.shadowRoot.addEventListener('smarthrt-close', () => { this._autoScreen = false; });
+  }
+
+  _closeAutoScreen() {
+    this._autoScreen = false;
+    if (this._expertMode) { this._renderExpert(); this._fetchExpertData(); }
+    else { this._renderFront(); this._update(); }
   }
 
   // ── SmartHRT instance resolution ─────────────────────────────────────
-  /** SmartHRT device id: from config, else from the legacy prefix (via its state sensor). */
+  /** SmartHRT device id: from the entity prefix (like the entity: of HA cards: a device
+   *  recreated with the same name is found again), else from an explicit device_id. */
   _deviceId() {
     if (this._config.device_id) return this._config.device_id;
     const ents = this._hass?.entities;
     if (!ents) return null;
-    const id = this._eidBySuffix('sensor_state');
-    return ents[id]?.platform === 'smarthrt' ? ents[id].device_id : null;
+    const c = this._devIdCache;
+    if (c && c.ents === ents && c.prefix === this._config.prefix) return c.dev;
+    let dev = smarthrtDeviceFromPrefix(this._hass, this._config.prefix);
+    if (!dev) { // fallback: state sensor by translated suffix
+      const id = this._eidBySuffix('sensor_state');
+      dev = ents[id]?.platform === 'smarthrt' ? ents[id].device_id : null;
+    }
+    this._devIdCache = { ents, prefix: this._config.prefix, dev };
+    return dev;
   }
 
   /** Map "domain/translation_key" → entity_id for the SmartHRT device (cached). */
@@ -901,6 +1051,7 @@ class SmartHRTCard extends HTMLElement {
           <span class="exp-title">${this._displayName()} — RCth</span>
           <div class="exp-meta">
             <span class="npts" title="${this._config.history_days}d">${nPts > 0 ? nPts+'pt' : ''}</span>
+            ${this._autoButtonVisible() ? `<button class="btn-detail" id="btn-auto" title="${this._tr('title_automation')}"><ha-icon icon="${SMARTHRT_AUTOMATION_ICON}" style="--mdc-icon-size:20px;"></ha-icon></button>` : ''}
             <button class="btn-detail" id="btn-detail" title="${this._tr('title_details')}">📊</button>
             <button class="btn-expert" id="btn-expert" title="${this._tr('title_back')}">⚙</button>
           </div>
@@ -922,6 +1073,7 @@ class SmartHRTCard extends HTMLElement {
       </div></ha-card>`;
 
     this.shadowRoot.getElementById('btn-expert').addEventListener('click', () => this._toggleExpert());
+    this.shadowRoot.getElementById('btn-auto')?.addEventListener('click', () => this._openAutomation());
     const btnDetail = this.shadowRoot.getElementById('btn-detail');
     if (btnDetail) btnDetail.addEventListener('click', () => {
       // Find the device_id matching this instance by looking for one of its entity_ids
@@ -1197,6 +1349,7 @@ class SmartHRTCard extends HTMLElement {
 
   _update() {
     if (!this._hass) return;
+    if (this._autoScreen) { if (this._autoPanel) this._autoPanel.hass = this._hass; return; }
     if (this._expertMode) { this._renderExpert(); return; }
     if (!this._el) return;
 
@@ -1390,9 +1543,309 @@ class SmartHRTCard extends HTMLElement {
   /** Card picker default: the first SmartHRT device found. */
   static getStubConfig(hass) {
     const e = Object.values(hass?.entities || {}).find((x) => x.platform === 'smarthrt' && x.device_id);
-    return e ? { device_id: e.device_id } : { prefix: '' };
+    if (!e) return { prefix: '' };
+    const p = smarthrtDevicePrefix(hass, e.device_id);
+    return p ? { prefix: p } : { device_id: e.device_id };
   }
   getCardSize() { return 4; }
+}
+
+// ── Heating automation (blueprint smarthrt_card/smarthrt_heating.yaml) ─
+// Card option `automation:` (in the card YAML):
+//   absent / smarthrt = automation created from the blueprint, entities filled in here;
+//   automation.xxx    = the user's own automation (the card button opens it);
+//   none              = no heating automation (no button).
+// The panel is shared by the visual editor (choice + create/update) and the card's
+// configuration screen (create only).
+const SMARTHRT_BLUEPRINT_PATH = 'smarthrt_card/smarthrt_heating.yaml';
+const SMARTHRT_AUTOMATION_ICON = 'mdi:thermostat-auto';
+const smarthrtT = (key) => SMARTHRT_KEYS[key] ?? SMARTHRT_EN_FALLBACK[key] ?? key;
+/** Entity_id prefix of a SmartHRT device: common start of its entity ids (sensor.sdb_rcth… → "sdb"). */
+const smarthrtDevicePrefix = (hass, dev) => {
+  const ids = Object.values(hass?.entities || {})
+    .filter((e) => e.platform === 'smarthrt' && e.device_id === dev)
+    .map((e) => e.entity_id.split('.')[1]);
+  if (ids.length < 2) return null;
+  let p = ids[0];
+  for (const id of ids) while (p && !id.startsWith(p)) p = p.slice(0, -1);
+  const i = p.lastIndexOf('_'); // cut on a word boundary
+  return i > 0 ? p.slice(0, i) : null;
+};
+/** SmartHRT device whose entity prefix is exactly `prefix` (recreated device = same prefix). */
+const smarthrtDeviceFromPrefix = (hass, prefix) => {
+  if (!prefix) return null;
+  const devs = new Set(Object.values(hass?.entities || {})
+    .filter((e) => e.platform === 'smarthrt' && e.device_id && e.entity_id.split('.')[1].startsWith(`${prefix}_`))
+    .map((e) => e.device_id));
+  for (const d of devs) if (smarthrtDevicePrefix(hass, d) === prefix) return d;
+  return null;
+};
+/** Automation id for a new room automation: by entity prefix (survives a recreated device). */
+const smarthrtAutoId = (hass, dev) => `smarthrt_heating_${smarthrtDevicePrefix(hass, dev) || dev}`;
+/** State of the room's blueprint automation (prefix id, or the device id of 2.1.0 betas), or undefined. */
+const smarthrtFindAuto = (hass, dev) => {
+  const ids = [smarthrtAutoId(hass, dev), `smarthrt_heating_${dev}`];
+  return Object.values(hass?.states || {})
+    .find((s) => s.entity_id.startsWith('automation.') && ids.includes(s.attributes?.id));
+};
+/** Open a Home Assistant page in the current window (standard for cards). */
+const smarthrtNavigate = (path) => {
+  window.history.pushState(null, '', path);
+  window.dispatchEvent(new CustomEvent('location-changed', { detail: { replace: false } }));
+};
+/** Card option `automation` → { mode, entity }. */
+const smarthrtAutoMode = (value) => {
+  if (value === 'none' || value === false) return { mode: 'none', entity: null };
+  if (typeof value === 'string' && value.startsWith('automation.')) return { mode: 'custom', entity: value };
+  return { mode: 'smarthrt', entity: null };
+};
+const SMARTHRT_AUTO_DEFAULTS = { preheat: true, preheat_minutes: 30, stop_after_target: true, stop_after_target_minutes: 5,
+  heat_option: 'comfort', boost_option: 'comfort', off_option: 'frost_protection', normal_preset: '', boost_preset: '',
+  main_switch_state: 'on' };
+
+class SmartHRTAutoPanel extends HTMLElement {
+  set hass(hass) { this._hass = hass; this._render(); }
+  set deviceId(dev) { if (dev !== this._dev) { this._dev = dev; this._loadedId = null; this._scanned = null; this._scanId = null; } this._render(); }
+  set room(room) { this._room = room; }
+  /** true in the visual editor: shows the automation choice (written to the card YAML). */
+  set editable(v) { this._editable = !!v; }
+  set automation(value) {
+    const m = smarthrtAutoMode(value);
+    if (!this._data) this._initData();
+    this._data.mode = m.mode;
+    this._data.automation_entity = m.entity || undefined;
+  }
+
+  showMessage(text) { if (this._msg) this._msg.textContent = text; }
+
+  _initData() { this._data = { mode: 'smarthrt', ...SMARTHRT_AUTO_DEFAULTS }; }
+
+  _entities() {
+    const ents = Object.values(this._hass.entities || {})
+      .filter((e) => e.device_id === this._dev && e.platform === 'smarthrt');
+    const find = (domain, tk) => ents.find((e) => e.translation_key === tk && e.entity_id.startsWith(`${domain}.`))?.entity_id;
+    const out = {
+      stop_sensor: find('sensor', 'recoverycalc_hour_timestamp'),
+      target_sensor: find('sensor', 'target_hour_timestamp'),
+      state_sensor: find('sensor', 'state'),
+      smart_switch: find('switch', 'smartheating_mode'),
+      adaptive_switch: find('switch', 'adaptive_mode'),
+    };
+    return Object.values(out).every(Boolean) ? out : null;
+  }
+
+  _heaters() { return [].concat(this._data.heater || []).filter(Boolean); }
+
+  /** The room automation: by id, else found by its SmartHRT state sensor (see _scan). */
+  _autoState() {
+    return smarthrtFindAuto(this._hass, this._dev) || (this._scanId ? Object.values(this._hass.states)
+      .find((s) => s.entity_id.startsWith('automation.') && s.attributes?.id === this._scanId) : undefined);
+  }
+
+  /** Automation of this room under another id (e.g. created before the device was recreated):
+   *  same SmartHRT state sensor in its blueprint inputs. Avoids creating a duplicate. */
+  async _scan() {
+    if (this._scanned === this._dev) return;
+    this._scanned = this._dev;
+    const ents = this._entities();
+    if (!ents) return;
+    const cands = Object.values(this._hass.states).filter((s) => s.entity_id.startsWith('automation.')
+      && String(s.attributes?.id || '').startsWith('smarthrt_heating_'));
+    for (const s of cands) {
+      try {
+        const cfg = await this._hass.callApi('GET', `config/automation/config/${s.attributes.id}`);
+        if (cfg?.use_blueprint?.input?.state_sensor === ents.state_sensor) {
+          this._scanId = s.attributes.id;
+          this._sig = null;
+          this._render();
+          return;
+        }
+      } catch (_) { /* not readable: skip */ }
+    }
+  }
+
+  /** Existing blueprint automation → form values (to correct it with "Update"). */
+  async _loadExisting() {
+    const id = this._autoState()?.attributes?.id;
+    if (!id || this._loadedId === id) return;
+    this._loadedId = id;
+    try {
+      const cfg = await this._hass.callApi('GET', `config/automation/config/${id}`);
+      this._existingCfg = cfg;
+      const inp = cfg?.use_blueprint?.input || {};
+      const keep = { mode: this._data.mode, automation_entity: this._data.automation_entity };
+      this._data = { ...SMARTHRT_AUTO_DEFAULTS, ...inp, ...keep, heater: [].concat(inp.heater || []).filter(Boolean) };
+      this._sig = null;
+      this._render();
+    } catch (_) { this._existingCfg = null; }
+  }
+
+  _schema(showForm) {
+    const d = this._data;
+    const num = (min, max, step) => ({ number: { min, max, step, mode: 'box', unit_of_measurement: 'min' } });
+    const list = (eid, attr) => (this._hass.states[eid]?.attributes?.[attr] || []).map((o) => ({ value: o, label: o }));
+    const pick = (o) => (o.length ? { select: { options: o, mode: 'dropdown', custom_value: true } } : { text: {} });
+    const schema = [];
+    if (this._editable) {
+      schema.push({ name: 'mode', selector: { select: { mode: 'list', options: [
+        { value: 'smarthrt', label: smarthrtT('editor_auto_mode_smarthrt') },
+        { value: 'custom', label: smarthrtT('editor_auto_mode_custom') },
+        { value: 'none', label: smarthrtT('editor_auto_mode_none') },
+      ] } } });
+      if (d.mode === 'custom') schema.push({ name: 'automation_entity', selector: { entity: { domain: 'automation' } } });
+    }
+    if (d.mode !== 'smarthrt' || !showForm) return schema;
+    schema.push({ name: 'heater', required: true, selector: { entity: { multiple: true, domain: ['switch', 'input_boolean', 'select', 'climate'] } } });
+    const hs = this._heaters();
+    const sel = hs.find((e) => e.startsWith('select.'));
+    if (sel) {
+      const o = list(sel, 'options');
+      schema.push({ type: 'grid', name: '', schema: [
+        { name: 'heat_option', selector: pick(o) },
+        { name: 'boost_option', selector: pick(o) },
+        { name: 'off_option', selector: pick(o) },
+      ] });
+    }
+    const clim = hs.find((e) => e.startsWith('climate.'));
+    const presets = clim ? list(clim, 'preset_modes') : [];
+    if (presets.length) {
+      // Empty preset = only switch the heat mode on/off (most floor heatings)
+      const o = { select: { mode: 'dropdown', options: [{ value: '', label: smarthrtT('editor_auto_preset_none') }, ...presets] } };
+      schema.push({ type: 'grid', name: '', schema: [
+        { name: 'normal_preset', selector: o },
+        { name: 'boost_preset', selector: o },
+      ] });
+    }
+    schema.push(
+      { name: 'preheat', selector: { boolean: {} } },
+      ...(d.preheat ? [{ name: 'preheat_minutes', selector: num(5, 180, 5) }] : []),
+      { name: 'stop_after_target', selector: { boolean: {} } },
+      ...(d.stop_after_target ? [{ name: 'stop_after_target_minutes', selector: num(0, 240, 1) }] : []),
+      { name: 'main_switch', selector: { entity: {} } },
+    );
+    if (d.main_switch) {
+      const o = /^(input_)?select\./.test(d.main_switch) ? list(d.main_switch, 'options') : [];
+      schema.push({ name: 'main_switch_state', selector: pick(o) });
+    }
+    return schema;
+  }
+
+  _build() {
+    if (!this._data) this._initData();
+    this._head = document.createElement('div');
+    this._form = document.createElement('ha-form');
+    this._form.computeLabel = (s) => smarthrtT(`editor_auto_${s.name}`);
+    this._form.computeHelper = (s) => SMARTHRT_KEYS[`help_auto_${s.name}`] ?? SMARTHRT_EN_FALLBACK[`help_auto_${s.name}`];
+    this._form.addEventListener('value-changed', (ev) => {
+      ev.stopPropagation();
+      const before = `${this._data.mode}|${this._data.automation_entity || ''}`;
+      this._data = { ...this._data, ...ev.detail.value };
+      this._msg.textContent = '';
+      const after = `${this._data.mode}|${this._data.automation_entity || ''}`;
+      if (before !== after) {
+        // Choice → card YAML option `automation` (handled by the visual editor)
+        const value = this._data.mode === 'none' ? 'none'
+          : this._data.mode === 'custom' ? (this._data.automation_entity || null) : undefined;
+        this.dispatchEvent(new CustomEvent('smarthrt-automation-changed', { detail: { value, mode: this._data.mode }, bubbles: true, composed: true }));
+      }
+      this._render(true);
+    });
+    this._open = document.createElement('button');
+    this._open.style.cssText = 'margin:12px 0 0 12px;border:none;background:transparent;color:var(--primary-color);padding:5px 0;cursor:pointer;text-decoration:underline;font-size:0.9em;';
+    this._open.addEventListener('click', () => {
+      this.dispatchEvent(new CustomEvent('smarthrt-close', { bubbles: true, composed: true }));
+      const id = this._autoState()?.attributes?.id;
+      if (id) smarthrtNavigate(`/config/automation/edit/${id}`);
+    });
+    this._btn = document.createElement('button');
+    this._btn.style.cssText = 'margin-top:12px;padding:8px 16px;border:none;border-radius:8px;cursor:pointer;background:var(--primary-color);color:var(--text-primary-color, white);font-weight:600;';
+    this._btn.addEventListener('click', () => this._submit());
+    this._msg = document.createElement('div');
+    this._msg.style.cssText = 'margin-top:8px;font-size:0.9em;color:var(--secondary-text-color);';
+    this.append(this._head, this._form, this._btn, this._open, this._msg);
+  }
+
+  _render(force = false) {
+    if (!this._hass || !this._dev) return;
+    if (!this._head) this._build();
+    const d = this._data;
+    const existing = this._autoState();
+    const admin = !!this._hass.user?.is_admin;
+    const ents = this._entities();
+    if (existing && admin && d.mode === 'smarthrt') this._loadExisting();
+    if (!existing && admin && d.mode === 'smarthrt' && ents) this._scan();
+    if (!existing) this._loadedId = null;
+    // Form: create (missing), or correct (existing) from the visual editor only.
+    const showForm = admin && !!ents && d.mode === 'smarthrt';
+    let note = smarthrtT(`editor_auto_note_${d.mode}`);
+    if (!admin) note = smarthrtT('editor_auto_admin');
+    else if (d.mode === 'smarthrt' && !ents) note = smarthrtT('editor_auto_missing');
+    else if (d.mode === 'smarthrt' && existing) note = smarthrtT('editor_auto_exists_edit');
+    const sig = `${this._dev}|${existing?.entity_id}|${admin}|${!!ents}|${d.mode}|${this._editable}`;
+    if (force || this._sig !== sig) {
+      this._sig = sig;
+      this._head.innerHTML = `<div style="font-size:0.9em;color:var(--secondary-text-color);margin-bottom:8px;">${note}</div>`;
+      this._open.textContent = smarthrtT('editor_auto_open');
+      this._open.style.display = d.mode === 'smarthrt' && existing && admin ? '' : 'none';
+      this._btn.textContent = smarthrtT(existing ? 'editor_auto_update' : 'editor_auto_create');
+      this._btn.style.display = showForm ? '' : 'none';
+      this._form.style.display = admin ? '' : 'none';
+      this._form.schema = this._schema(showForm);
+    }
+    if (admin) {
+      this._form.hass = this._hass;
+      this._form.data = d;
+    }
+  }
+
+  async _submit() {
+    this._btn.disabled = true;
+    try {
+      await this._write();
+      this._msg.textContent = `✔ ${smarthrtT('editor_auto_saved')}`;
+    } catch (err) {
+      this._msg.textContent = `${smarthrtT('editor_auto_error')} ${err?.message || err?.body?.message || err}`;
+    } finally {
+      this._btn.disabled = false;
+    }
+  }
+
+  /** Create the automation, or rewrite the existing one (same id, alias kept). */
+  async _write() {
+    const ents = this._entities();
+    const d = this._data;
+    const heaters = this._heaters();
+    if (!ents) throw new Error(smarthrtT('editor_auto_missing'));
+    if (!heaters.length) throw new Error(smarthrtT('editor_auto_heater'));
+    const bps = await this._hass.callWS({ type: 'blueprint/list', domain: 'automation' });
+    if (!bps?.[SMARTHRT_BLUEPRINT_PATH] || bps[SMARTHRT_BLUEPRINT_PATH].error) throw new Error(smarthrtT('editor_auto_no_blueprint'));
+    const input = { ...ents, heater: heaters, preheat: !!d.preheat, preheat_minutes: d.preheat_minutes,
+      stop_after_target: !!d.stop_after_target, stop_after_target_minutes: d.stop_after_target_minutes };
+    if (heaters.some((e) => e.startsWith('select.'))) Object.assign(input, { heat_option: d.heat_option, boost_option: d.boost_option, off_option: d.off_option });
+    if (heaters.some((e) => e.startsWith('climate.'))) Object.assign(input, { normal_preset: d.normal_preset || '', boost_preset: d.boost_preset || '' });
+    if (d.main_switch) Object.assign(input, { main_switch: d.main_switch, main_switch_state: d.main_switch_state });
+    const existing = this._autoState();
+    const autoId = existing?.attributes?.id || smarthrtAutoId(this._hass, this._dev);
+    const devEntry = this._hass.devices?.[this._dev];
+    const room = this._room || devEntry?.name_by_user || devEntry?.name || this._dev;
+    const base = existing && this._existingCfg ? this._existingCfg : {
+      alias: `SmartHRT – ${room}`,
+      description: 'SmartHRT heating automation, created by the SmartHRT card.',
+    };
+    await this._hass.callApi('POST', `config/automation/config/${autoId}`, {
+      ...base, use_blueprint: { path: SMARTHRT_BLUEPRINT_PATH, input },
+    });
+    this._existingCfg = { ...base, use_blueprint: { path: SMARTHRT_BLUEPRINT_PATH, input } };
+    if (!existing) this._setIcon(); // automations have no icon in their config: set it on the entity
+  }
+
+  async _setIcon(tries = 20) {
+    const st = this._autoState();
+    if (!st) { if (tries > 0) setTimeout(() => this._setIcon(tries - 1), 500); return; }
+    try {
+      await this._hass.callWS({ type: 'config/entity_registry/update', entity_id: st.entity_id, icon: SMARTHRT_AUTOMATION_ICON });
+    } catch (_) { /* cosmetic only */ }
+  }
 }
 
 // ── Visual editor (Lovelace card editor, built on HA's <ha-form>) ─────
@@ -1416,39 +1869,70 @@ class SmartHRTCardEditor extends HTMLElement {
     ];
   }
 
-  /** Legacy YAML (prefix) → SmartHRT device, so the editor shows the right instance. */
+  /** YAML prefix → SmartHRT device, so the device picker shows the right instance. */
   _deviceFromPrefix(prefix) {
-    if (!prefix) return undefined;
-    const e = Object.values(this._hass?.entities || {})
-      .find((x) => x.platform === 'smarthrt' && x.entity_id.split('.')[1].startsWith(`${prefix}_`));
-    return e?.device_id;
+    return smarthrtDeviceFromPrefix(this._hass, prefix) || undefined;
   }
 
   _render() {
     if (!this._hass || !this._config) return;
     if (!this._form) {
       this._form = document.createElement('ha-form');
-      this._form.computeLabel = (s) => SMARTHRT_KEYS[`editor_${s.name}`] ?? SMARTHRT_EN_FALLBACK[`editor_${s.name}`] ?? s.name;
+      this._form.computeLabel = (s) => smarthrtT(`editor_${s.name}`);
       this._form.addEventListener('value-changed', (ev) => this._changed(ev));
-      this.appendChild(this._form);
+      this._autoTitle = document.createElement('div');
+      this._autoTitle.style.cssText = 'margin-top:24px;padding-top:16px;border-top:1px solid var(--divider-color);font-weight:600;margin-bottom:4px;';
+      this._panel = document.createElement('smarthrt-auto-panel');
+      this._panel.style.display = 'block';
+      this._panel.editable = true;
+      this._panel.addEventListener('smarthrt-automation-changed', (ev) => {
+        ev.stopPropagation();
+        const cfg = { ...this._config };
+        if (ev.detail.mode === 'smarthrt') delete cfg.automation;
+        else if (ev.detail.value) cfg.automation = ev.detail.value;
+        else delete cfg.automation; // custom without automation chosen yet
+        this._emit(cfg);
+      });
+      this.append(this._form, this._autoTitle, this._panel);
     }
     this._form.hass = this._hass;
     this._form.schema = this._schema();
-    this._form.data = {
+    const data = {
       ...SMARTHRT_EDITOR_DEFAULTS,
       ...this._config,
       device_id: this._config.device_id || this._deviceFromPrefix(this._config.prefix),
     };
+    this._form.data = data;
+    // Only with the smarthrt_card integration (it provides the blueprint).
+    const show = !!data.device_id && !!this._hass.services?.smarthrt_card;
+    this._autoTitle.style.display = show ? '' : 'none';
+    this._panel.style.display = show ? 'block' : 'none';
+    if (show) {
+      this._autoTitle.textContent = smarthrtT('editor_auto_title');
+      if (!this._panelInit) { this._panelInit = true; this._panel.automation = this._config.automation; }
+      this._panel.room = this._config.name;
+      this._panel.hass = this._hass;
+      this._panel.deviceId = data.device_id;
+    }
+  }
+
+  _emit(cfg) {
+    this._config = cfg;
+    this.dispatchEvent(new CustomEvent('config-changed', { detail: { config: cfg }, bubbles: true, composed: true }));
   }
 
   _changed(ev) {
     ev.stopPropagation();
-    const cfg = { ...this._config, ...ev.detail.value };
-    if (cfg.device_id) delete cfg.prefix; // the device replaces the legacy prefix
+    let cfg = { ...this._config, ...ev.detail.value };
+    // Picked device → written as its entity prefix (found again if the device is recreated)
+    const p = cfg.device_id && smarthrtDevicePrefix(this._hass, cfg.device_id);
+    if (p && smarthrtDeviceFromPrefix(this._hass, p) === cfg.device_id) {
+      const { type, device_id, prefix, ...rest } = cfg;
+      cfg = { type, prefix: p, ...rest };
+    } else if (cfg.device_id) delete cfg.prefix;
     if (!cfg.name) delete cfg.name;
     for (const [k, v] of Object.entries(SMARTHRT_EDITOR_DEFAULTS)) if (cfg[k] === v) delete cfg[k]; // short YAML
-    this._config = cfg;
-    this.dispatchEvent(new CustomEvent('config-changed', { detail: { config: cfg }, bubbles: true, composed: true }));
+    this._emit(cfg);
   }
 }
 
@@ -1457,6 +1941,7 @@ class SmartHRTCardEditor extends HTMLElement {
 if (!customElements.get('smarthrt-card')) {
   customElements.define('smarthrt-card', SmartHRTCard);
   customElements.define('smarthrt-card-editor', SmartHRTCardEditor);
+  customElements.define('smarthrt-auto-panel', SmartHRTAutoPanel);
   window.customCards = window.customCards || [];
   window.customCards.push({ type: 'smarthrt-card', name: 'SmartHRT Card', description: 'SmartHRT thermostat and heating recovery', preview: true, documentationURL: 'https://github.com/ebozonne/smartHRT-card2' });
 }

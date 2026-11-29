@@ -26,6 +26,7 @@ A Home Assistant integration to control and monitor heating recovery (boost) cyc
 * **Card included**: the card is loaded by the integration. Nothing to declare in the Lovelace resources, no version to bump after an update.
 * **Visual editor**: pick the SmartHRT instance from a list, set the name, the temperature range and the expert chart history. No YAML needed.
 * **⏰ Alarm link**: the target hour follows the next alarm of a phone (Home Assistant Companion app), room by room.
+* **🔥 Heating automation** *(beta)*: SmartHRT computes when to heat, this automation drives the heaters of the room. Created from the card, nothing to type.
 * **Intuitive control**: touch-friendly arc to adjust the target temperature setpoint.
 * **Safety lock**: prevents accidental changes on the touchscreen.
 * **Status display**: current state (heating, recovery, lag, etc.) and time until the next event (heating stop during the day, recovery start at night).
@@ -69,7 +70,7 @@ Download **SmartHRT Card 2**, restart Home Assistant, then:
 2. HACS: remove the old **SmartHRT Card** dashboard plugin, then reload the page.
 
 > [!TIP]
-> Your dashboards keep working unchanged: the card type is still `custom:smarthrt-card`, and `prefix:` configurations are still accepted. Open a card in the visual editor to switch it to the SmartHRT device selection.
+> Your dashboards keep working unchanged: the card type is still `custom:smarthrt-card`, and `prefix:` configurations are still the standard format.
 
 ## ⚙️ Card configuration
 
@@ -79,7 +80,7 @@ Add a card from the dashboard (**Add card → SmartHRT Card**) and pick the Smar
 grid_options:
   columns: 6
 type: custom:smarthrt-card
-device_id: <SmartHRT device>
+prefix: bathroom
 name: 🛁 Bathroom
 ```
 
@@ -87,13 +88,14 @@ name: 🛁 Bathroom
 
 | Parameter | Example | Description |
 | -------- | -------- | -------- |
-| `device_id:` | *(set by the visual editor)* | The SmartHRT instance (device). Either `device_id` or `prefix` is required |
-| `prefix:` | `living_room` | Legacy alternative: the SmartHRT instance name (entity_id prefix) |
+| `prefix:` | `living_room` | **REQUIRED**: the SmartHRT instance, as the start of its entity_ids (`sensor.living_room_…`). Set by the visual editor. Like `entity:` in Home Assistant cards: a SmartHRT device recreated with the same name is found again |
+| `device_id:` | *(2.0 configurations)* | Alternative to `prefix`: the SmartHRT device id. It changes when the device is recreated |
 | `name:` | `My Living Room` | **OPTIONAL**: title displayed on the card (Default: device name) |
 | `min_temp:` | `13` | **OPTIONAL**: minimum temperature on the arc (Default: 13) |
 | `max_temp:` | `26` | **OPTIONAL**: maximum temperature on the arc (Default: 26) |
 | `history_days:` | `10` | **OPTIONAL**: expert chart history in days (Default: 10) |
 | `alarm:` | `true` | **OPTIONAL**: show the ⏰ alarm link button (Default: true) |
+| `automation:` | `none` | **OPTIONAL**: heating automation of the room. Absent: the SmartHRT automation (below); `automation.my_heating`: your own automation; `none`: no automation |
 
 ## ⏰ Alarm link
 
@@ -113,7 +115,46 @@ How the target hour is updated:
 * only an alarm for **today or tomorrow** is used; otherwise the last target hour is kept;
 * nothing changes while a recovery is running.
 
+## 🔥 Heating automation (beta)
+
+> [!NOTE]
+> Beta: enable the pre-releases for this repository in HACS to see the beta versions.
+
+SmartHRT computes **when** to heat; it does not drive the heaters. One automation per room does it, created from the card with the blueprint included in the integration (`smarthrt_card/smarthrt_heating.yaml`, installed and updated by the integration).
+
+1. On the card, open the **expert mode**, then press the **thermostat** button (administrators).
+2. Choose **SmartHRT automation**, **my own automation** or **no automation**. The choice is saved in the card (`automation:`).
+3. SmartHRT automation: pick the heaters (one or more: switch, pilot wire `select`, `climate`), the options, then **Create the automation**. The SmartHRT entities are filled in by the card.
+4. To correct it later: same button, change the values, **Update the automation**.
+
+What the automation does (also the pattern to follow for your own automation):
+
+```text
+ stop − N     stop            heating_process    target     target + M
+   │ PREHEAT   │ STOP               │ RECOVERY     │ TARGET     │ STOP
+───●───────────●────── night ───────●──────────────●────────────●────→ time
+   → normal    → off                → boost        → normal     → off
+   (option)                                                     (option)
+
+ → normal, → boost   only if  smart heating = on
+                              ∧ main switch (option) in its allowed state
+                              ∧ PREHEAT: adaptive mode = on
+ → off               always (disable the automation to stop it)
+
+ heater        → normal          → boost           → off
+ switch        on                on                off
+ pilot wire    comfort ¹         comfort ¹         frost_protection ¹
+ climate       heat (+preset ¹)  heat (+preset ¹)  off
+ ¹ set in the card · N = 30 min, M = 5 min by default
+```
+
+* **PREHEAT** is for learning: the room starts the night in steady state, so SmartHRT learns RCth from a clean temperature decay.
+* **STOP after the target hour**: the room inertia keeps the temperature for a while. Turn it off if a heating schedule takes over during the day.
+* Only RECOVERY follows a SmartHRT state; the other steps follow the hours you set on the card.
+
 ## 📝 Changelog
+
+**2.1.0b1** *(beta)*: 🔥 heating automation created from the card (blueprint included); the card designates the SmartHRT instance by `prefix:` again, so a recreated device is found again.
 
 **2.0.0**: first version as an integration: card included (nothing to declare in the Lovelace resources), visual editor, ⏰ alarm link, one-click My Home Assistant buttons (README and card), reminder to remove the old dashboard plugin (card ⓘ button and a Repairs issue), expert chart colors from the Home Assistant theme (light and dark), quick start video.
 

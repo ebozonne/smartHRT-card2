@@ -1,0 +1,235 @@
+# Managed by the SmartHRT Card integration: installed in
+# /config/blueprints/automation/smarthrt_card/ and replaced on update.
+# To customize it, copy it under another name.
+blueprint:
+  name: SmartHRT heating (one room)
+  description: >-
+    Drives the heaters of a room from SmartHRT: optional preheat before the heating
+    stop hour (clean night learning of RCth), stop at the heating stop hour, BOOST
+    when SmartHRT starts the recovery, NORMAL heating at the target hour, optional
+    stop a few minutes after the target hour. Heating starts only when SmartHRT
+    smart heating is on (and the optional main heating switch allows it); stops
+    always apply. Create it from the SmartHRT card: the SmartHRT entities are
+    filled in for you.
+  domain: automation
+  source_url: https://github.com/ebozonne/smartHRT-card2/blob/main/custom_components/smarthrt_card/blueprints/smarthrt_heating.yaml
+  author: ebozonne
+  homeassistant:
+    min_version: "2024.10.0"
+  input:
+    heater:
+      name: Heaters
+      description: >-
+        One or more: switch / input_boolean (on, off), pilot wire select (options in
+        the Pilot wire section) or climate (heat, off; optional presets in the
+        Thermostat section).
+      selector:
+        entity:
+          multiple: true
+          domain: [switch, input_boolean, select, climate]
+    pilot_wire:
+      name: Pilot wire options (select heaters only)
+      collapsed: true
+      input:
+        heat_option:
+          name: Normal heating (preheat, target hour)
+          default: comfort
+          selector:
+            text: {}
+        boost_option:
+          name: Recovery (boost)
+          default: comfort
+          selector:
+            text: {}
+        off_option:
+          name: Stop
+          default: frost_protection
+          selector:
+            text: {}
+    thermostat:
+      name: Thermostat options (climate heaters only, optional)
+      description: >-
+        Leave empty to only switch the heat mode on and off (hvac_mode heat / off).
+      collapsed: true
+      input:
+        normal_preset:
+          name: Preset for normal heating (preheat, target hour)
+          default: ""
+          selector:
+            text: {}
+        boost_preset:
+          name: Preset for the recovery (boost)
+          default: ""
+          selector:
+            text: {}
+    preheat:
+      name: Learning preheat
+      description: >-
+        Heat before the heating stop hour, so the room starts the night in steady
+        state: SmartHRT then learns RCth from a clean temperature decay. Strongly
+        recommended. Only when adaptive mode is on.
+      default: true
+      selector:
+        boolean: {}
+    preheat_minutes:
+      name: Preheat duration before the stop hour
+      default: 30
+      selector:
+        number: {min: 5, max: 180, step: 5, unit_of_measurement: min, mode: box}
+    stop_after_target:
+      name: Stop after the target hour
+      description: Room inertia keeps the temperature for a while after the target hour.
+      default: true
+      selector:
+        boolean: {}
+    stop_after_target_minutes:
+      name: Stop delay after the target hour
+      default: 5
+      selector:
+        number: {min: 0, max: 240, step: 1, unit_of_measurement: min, mode: box}
+    main_switch:
+      name: Main heating switch (optional)
+      description: >-
+        Heating starts only when this entity is in the state below (e.g. a season
+        selector). Leave empty to rely on SmartHRT smart heating only.
+      default: ""
+      selector:
+        entity: {}
+    main_switch_state:
+      name: Main heating switch state that allows heating
+      default: "on"
+      selector:
+        text: {}
+    smarthrt:
+      name: SmartHRT entities (filled in by the card)
+      collapsed: true
+      input:
+        stop_sensor:
+          name: Heating stop hour (timestamp)
+          selector:
+            entity: {integration: smarthrt, domain: sensor, device_class: timestamp}
+        target_sensor:
+          name: Target hour (timestamp)
+          selector:
+            entity: {integration: smarthrt, domain: sensor, device_class: timestamp}
+        state_sensor:
+          name: SmartHRT state
+          selector:
+            entity: {integration: smarthrt, domain: sensor, device_class: enum}
+        smart_switch:
+          name: Smart heating mode
+          selector:
+            entity: {integration: smarthrt, domain: switch}
+        adaptive_switch:
+          name: Adaptive mode
+          selector:
+            entity: {integration: smarthrt, domain: switch}
+
+mode: queued
+max: 10
+
+trigger_variables:
+  stop_entity: !input stop_sensor
+  preheat_min: !input preheat_minutes
+
+triggers:
+  # Preheat: from (stop hour - N min) until the stop hour.
+  - trigger: template
+    value_template: >-
+      {% set stop = states(stop_entity) | as_datetime(None) %}
+      {{ stop is not none and stop - timedelta(minutes=preheat_min | int(30)) <= now() < stop }}
+    id: preheat
+  - trigger: time
+    at: !input stop_sensor
+    id: stop_night
+  - trigger: state
+    entity_id: !input state_sensor
+    to: heating_process
+    id: recovery
+  - trigger: time
+    at: !input target_sensor
+    id: target
+
+variables:
+  heater_input: !input heater
+  # one entity (older automations) or a list
+  heaters: >-
+    {{ (heater_input if heater_input is list else [heater_input])
+       | reject('in', ['', none]) | list }}
+  heat_option: !input heat_option
+  boost_option: !input boost_option
+  off_option: !input off_option
+  normal_preset: !input normal_preset
+  boost_preset: !input boost_preset
+  preheat: !input preheat
+  stop_after_target: !input stop_after_target
+  stop_after_target_minutes: !input stop_after_target_minutes
+  main_switch: !input main_switch
+  main_switch_state: !input main_switch_state
+  smart_switch: !input smart_switch
+  adaptive_switch: !input adaptive_switch
+  heating_allowed: >-
+    {{ is_state(smart_switch, 'on')
+       and (main_switch in ['', none] or is_state(main_switch, main_switch_state)) }}
+  heat: >-
+    {{ heating_allowed and (
+         trigger.id in ['recovery', 'target']
+         or (trigger.id == 'preheat' and preheat and is_state(adaptive_switch, 'on'))) }}
+  boost: "{{ trigger.id == 'recovery' }}"
+
+actions:
+  - if: "{{ heat }}"
+    then:
+      - repeat:
+          for_each: "{{ heaters }}"
+          sequence:
+            - variables:
+                domain: "{{ repeat.item.split('.')[0] }}"
+                preset: "{{ boost_preset if boost else normal_preset }}"
+            - choose:
+                - conditions: "{{ domain in ['switch', 'input_boolean'] }}"
+                  sequence:
+                    - action: homeassistant.turn_on
+                      target: {entity_id: "{{ repeat.item }}"}
+                - conditions: "{{ domain == 'select' }}"
+                  sequence:
+                    - action: select.select_option
+                      target: {entity_id: "{{ repeat.item }}"}
+                      data: {option: "{{ boost_option if boost else heat_option }}"}
+                - conditions: "{{ domain == 'climate' }}"
+                  sequence:
+                    - action: climate.set_hvac_mode
+                      target: {entity_id: "{{ repeat.item }}"}
+                      data: {hvac_mode: heat}
+                    - if: "{{ preset not in ['', none] }}"
+                      then:
+                        - action: climate.set_preset_mode
+                          target: {entity_id: "{{ repeat.item }}"}
+                          data: {preset_mode: "{{ preset }}"}
+  # Stops always apply (even with SmartHRT off): disable this automation to stop it.
+  - if: "{{ trigger.id == 'stop_night' or (trigger.id == 'target' and stop_after_target) }}"
+    then:
+      - if: "{{ trigger.id == 'target' }}"
+        then:
+          - delay:
+              minutes: "{{ stop_after_target_minutes | int(5) }}"
+      - repeat:
+          for_each: "{{ heaters }}"
+          sequence:
+            - variables:
+                domain: "{{ repeat.item.split('.')[0] }}"
+            - choose:
+                - conditions: "{{ domain in ['switch', 'input_boolean'] }}"
+                  sequence:
+                    - action: homeassistant.turn_off
+                      target: {entity_id: "{{ repeat.item }}"}
+                - conditions: "{{ domain == 'select' }}"
+                  sequence:
+                    - action: select.select_option
+                      target: {entity_id: "{{ repeat.item }}"}
+                      data: {option: "{{ off_option }}"}
+                - conditions: "{{ domain == 'climate' }}"
+                  sequence:
+                    - action: climate.set_hvac_mode
+                      target: {entity_id: "{{ repeat.item }}"}
+                      data: {hvac_mode: "off"}
