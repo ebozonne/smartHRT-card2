@@ -25,8 +25,8 @@ Une intégration Home Assistant pour piloter et suivre la relance du chauffage a
 
 * **Carte incluse** : la carte est chargée par l'intégration. Rien à déclarer dans les ressources Lovelace, aucune version à incrémenter après une mise à jour.
 * **Éditeur visuel** : choix de l'instance SmartHRT dans une liste, nom, plage de température, historique du graphique expert. Pas besoin de YAML.
-* **Lien réveil ⏰** : l'heure cible suit une prochaine alarme (téléphone avec l'application Home Assistant Companion, ou tout capteur `*_next_alarm`), pièce par pièce.
-* **🔥 Automation de chauffage** *(bêta)* : SmartHRT calcule quand chauffer, cette automation pilote les radiateurs de la pièce. Créée depuis la carte, rien à saisir.
+* **Lien réveil ⏰** : l'heure cible suit une prochaine alarme (téléphone avec l'application Home Assistant Companion, Sleep as Android, ou tout capteur horodaté), pièce par pièce.
+* **🔥 Automation de chauffage** : SmartHRT calcule quand chauffer, cette automation pilote les radiateurs de la pièce. Créée depuis la carte, rien à saisir.
 * **Contrôle intuitif** : arc tactile pour régler la température de consigne.
 * **Verrouillage de sécurité** : évite les mauvaises manipulations sur l'écran tactile.
 * **Affichage des statuts** : état courant (chauffe, relance, lag, etc.) et temps avant le prochain événement (arrêt du chauffage le jour, relance la nuit).
@@ -100,12 +100,14 @@ name: 🛁 Salle de bain
 ## ⏰ Lien réveil
 
 > [!NOTE]
-> Nécessite un capteur horodaté dont l'entity_id contient `next_alarm` : le capteur **Prochaine alarme** de l'application Home Assistant Companion (Android), ou le vôtre (raccourci iPhone, réveil connecté…), par ex. `sensor.mon_reveil_next_alarm`.
+> Nécessite un capteur horodaté : le capteur **Prochaine alarme** de l'application Home Assistant Companion (Android), ou le vôtre (raccourci iPhone, réveil connecté…).
+>
+> Sur certains téléphones Android, la prochaine alarme inclut aussi les **rappels d'agenda**. Le lien les ignore (l'heure cible est conservée), mais un rappel qui tombe avant votre réveil **décale** sa prise en compte : l'heure cible suit votre réveil une fois le rappel passé.
 
 1. Sur la carte, ouvrez **🎯 Cible**, puis appuyez sur **⏰ Réveil**.
 2. Un appareil **SmartHRT alarme <pièce>** est créé, avec :
    * un interrupteur **Cible sur réveil** ;
-   * un sélecteur **Source réveil** : le capteur `*_next_alarm` (présélectionné s'il n'y en a qu'un).
+   * un sélecteur **Source réveil** : tout capteur horodaté, les capteurs d'alarme en tête (Sleep as Android d'abord ; présélectionné s'il n'y a qu'un capteur d'alarme).
 3. Appuyez de nouveau sur ⏰ pour activer ou désactiver le lien. Pour retirer le lien, supprimez l'appareil.
 
 Mise à jour de l'heure cible :
@@ -115,10 +117,7 @@ Mise à jour de l'heure cible :
 * seule une alarme d'**aujourd'hui ou de demain** est utilisée ; sinon la dernière heure cible est conservée ;
 * rien ne change pendant une relance.
 
-## 🔥 Automation de chauffage (bêta)
-
-> [!NOTE]
-> Bêta : activez les pré-versions de ce dépôt dans HACS pour voir les versions bêta.
+## 🔥 Automation de chauffage
 
 SmartHRT calcule **quand** chauffer ; il ne commande pas les radiateurs. Une automation par pièce s'en charge, créée depuis la carte avec le blueprint inclus dans l'intégration (`smarthrt_card/smarthrt_heating.yaml`, installé et mis à jour par l'intégration).
 
@@ -146,7 +145,7 @@ Ce que fait l'automation (c'est aussi le schéma à suivre pour votre propre aut
 
 ## 📝 Changelog
 
-**2.1.0b1** *(bêta)* : 🔥 automation de chauffage créée depuis la carte (blueprint inclus) ; la carte désigne de nouveau l'instance SmartHRT par `prefix:`, un appareil recréé est donc retrouvé.
+**2.1.0** : 🔥 automation de chauffage créée depuis la carte (blueprint inclus) ; la carte désigne de nouveau l'instance SmartHRT par `prefix:`, un appareil recréé est donc retrouvé ; source du réveil ⏰ : tout capteur horodaté (Sleep as Android en tête), rappels d'agenda ignorés.
 
 **2.0.0** : première version sous forme d'intégration : carte incluse (rien à déclarer dans les ressources Lovelace), éditeur visuel, lien réveil ⏰, boutons « en un clic » My Home Assistant (README et carte), rappel pour supprimer l'ancien plugin de tableau de bord (bouton ⓘ de la carte et alerte dans Réparations), couleurs du graphique expert issues du thème Home Assistant (clair et sombre), vidéo de prise en main.
 

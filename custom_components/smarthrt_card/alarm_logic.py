@@ -57,3 +57,14 @@ def parse_time(value: str | None) -> time | None:
         return time.fromisoformat(value)
     except ValueError:
         return None
+
+
+def is_calendar_reminder(package: str | None) -> bool:
+    """True when a phone's next alarm was set by a calendar app (an event reminder).
+
+    The Companion app's *_next_alarm sensor reports the app that set the alarm in
+    its "Package" attribute (e.g. com.urbandroid.sleep for Sleep as Android,
+    com.google.android.calendar for a Google Calendar reminder). A reminder must
+    not move the target hour.
+    """
+    return bool(package) and "calendar" in package.lower()

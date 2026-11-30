@@ -84,5 +84,15 @@ class ParseTime(unittest.TestCase):
         self.assertIsNone(alarm_logic.parse_time(None))
 
 
+class TestCalendarReminder(unittest.TestCase):
+    def test_calendar_apps_are_reminders(self):
+        for pkg in ("com.google.android.calendar", "com.samsung.android.calendar", "Com.Android.Calendar"):
+            self.assertTrue(alarm_logic.is_calendar_reminder(pkg), pkg)
+
+    def test_alarm_apps_are_not(self):
+        for pkg in ("com.urbandroid.sleep", "com.google.android.deskclock", "com.sec.android.app.clockpackage", "", None):
+            self.assertFalse(alarm_logic.is_calendar_reminder(pkg), pkg)
+
+
 if __name__ == "__main__":
     unittest.main()

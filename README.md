@@ -25,8 +25,8 @@ A Home Assistant integration to control and monitor heating recovery (boost) cyc
 
 * **Card included**: the card is loaded by the integration. Nothing to declare in the Lovelace resources, no version to bump after an update.
 * **Visual editor**: pick the SmartHRT instance from a list, set the name, the temperature range and the expert chart history. No YAML needed.
-* **⏰ Alarm link**: the target hour follows a next alarm (phone with the Home Assistant Companion app, or any `*_next_alarm` sensor), room by room.
-* **🔥 Heating automation** *(beta)*: SmartHRT computes when to heat, this automation drives the heaters of the room. Created from the card, nothing to type.
+* **⏰ Alarm link**: the target hour follows a next alarm (phone with the Home Assistant Companion app, Sleep as Android, or any timestamp sensor), room by room.
+* **🔥 Heating automation**: SmartHRT computes when to heat, this automation drives the heaters of the room. Created from the card, nothing to type.
 * **Intuitive control**: touch-friendly arc to adjust the target temperature setpoint.
 * **Safety lock**: prevents accidental changes on the touchscreen.
 * **Status display**: current state (heating, recovery, lag, etc.) and time until the next event (heating stop during the day, recovery start at night).
@@ -100,12 +100,14 @@ name: 🛁 Bathroom
 ## ⏰ Alarm link
 
 > [!NOTE]
-> Needs a timestamp sensor whose entity_id contains `next_alarm`: the **Next alarm** sensor of the Home Assistant Companion app (Android), or your own (iPhone shortcut, connected alarm clock…), e.g. `sensor.my_alarm_next_alarm`.
+> Needs a timestamp sensor: the **Next alarm** sensor of the Home Assistant Companion app (Android), or your own (iPhone shortcut, connected alarm clock…).
+>
+> On some Android phones, the next alarm also includes **calendar reminders**. The link ignores them (the target hour is kept), but a reminder that comes before your alarm **delays** it: the target hour follows your alarm once the reminder has passed.
 
 1. On the card, open **🎯 Target**, then press **⏰ Alarm**.
 2. A device **SmartHRT alarm <room>** is created, with:
    * a switch **Target follows alarm**;
-   * a select **Alarm source**: the `*_next_alarm` sensor (pre-selected when there is only one).
+   * a select **Alarm source**: any timestamp sensor, alarm sensors first (Sleep as Android first; pre-selected when there is only one alarm sensor).
 3. Press ⏰ again to switch the link on or off. To remove the link, delete the device.
 
 How the target hour is updated:
@@ -115,10 +117,7 @@ How the target hour is updated:
 * only an alarm for **today or tomorrow** is used; otherwise the last target hour is kept;
 * nothing changes while a recovery is running.
 
-## 🔥 Heating automation (beta)
-
-> [!NOTE]
-> Beta: enable the pre-releases for this repository in HACS to see the beta versions.
+## 🔥 Heating automation
 
 SmartHRT computes **when** to heat; it does not drive the heaters. One automation per room does it, created from the card with the blueprint included in the integration (`smarthrt_card/smarthrt_heating.yaml`, installed and updated by the integration).
 
@@ -146,7 +145,7 @@ What the automation does (also the pattern to follow for your own automation):
 
 ## 📝 Changelog
 
-**2.1.0b1** *(beta)*: 🔥 heating automation created from the card (blueprint included); the card designates the SmartHRT instance by `prefix:` again, so a recreated device is found again.
+**2.1.0**: 🔥 heating automation created from the card (blueprint included); the card designates the SmartHRT instance by `prefix:` again, so a recreated device is found again; ⏰ alarm source: any timestamp sensor (Sleep as Android first), calendar reminders ignored.
 
 **2.0.0**: first version as an integration: card included (nothing to declare in the Lovelace resources), visual editor, ⏰ alarm link, one-click My Home Assistant buttons (README and card), reminder to remove the old dashboard plugin (card ⓘ button and a Repairs issue), expert chart colors from the Home Assistant theme (light and dark), quick start video.
 

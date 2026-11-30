@@ -28,7 +28,7 @@ from homeassistant.helpers.event import async_track_point_in_time, async_track_s
 from homeassistant.helpers.start import async_at_started
 from homeassistant.util import dt as dt_util
 
-from .alarm_logic import compute_target_time, next_occurrence, parse_time
+from .alarm_logic import compute_target_time, is_calendar_reminder, next_occurrence, parse_time
 from .const import (
     RECHECK_AFTER_TARGET,
     SMARTHRT_BUSY_STATES,
@@ -198,6 +198,8 @@ class AlarmFollower:
         if alarm_state is None or alarm_state.state in (STATE_UNKNOWN, STATE_UNAVAILABLE):
             return "alarm_unavailable", None, None
         alarm_raw = alarm_state.state
+        if is_calendar_reminder(alarm_state.attributes.get("Package")):
+            return "kept_calendar_reminder", None, alarm_raw
         alarm_dt = dt_util.parse_datetime(alarm_raw)
         if alarm_dt is None:
             return "alarm_invalid", None, alarm_raw
