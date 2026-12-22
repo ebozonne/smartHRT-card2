@@ -41,6 +41,34 @@
           "description": "L'entité heure cible (time) SmartHRT de la pièce."
         }
       }
+    },
+    "link_automation": {
+      "name": "Lier l'automatisation de chauffage",
+      "description": "Définit l'automatisation de chauffage d'une instance SmartHRT (option automation de la carte). Vide : l'automatisation créée depuis le blueprint SmartHRT Card. Allumer / éteindre SmartHRT active / désactive alors cette automatisation.",
+      "fields": {
+        "target_entity": {
+          "name": "Entité SmartHRT",
+          "description": "N'importe quelle entité de l'instance SmartHRT."
+        },
+        "automation": {
+          "name": "Automatisation",
+          "description": "Votre propre automatisation ; vide pour celle du blueprint."
+        }
+      }
+    },
+    "heating_now": {
+      "name": "Chauffage immédiat",
+      "description": "Demande à l'automatisation de chauffage des instances SmartHRT de couper ou de chauffer tout de suite, avec ses propres radiateurs (événement smarthrt_card_command).",
+      "fields": {
+        "target_entity": {
+          "name": "Entités SmartHRT",
+          "description": "Une entité de chaque instance SmartHRT (par exemple son mode chauffage intelligent)."
+        },
+        "action": {
+          "name": "Action",
+          "description": "stop (couper), heat (chauffer) ou resume (chauffer seulement entre l'heure cible et l'heure de coupure)."
+        }
+      }
     }
   },
   "issues": {

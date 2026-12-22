@@ -135,13 +135,15 @@ Ce que fait l'automation (c'est aussi le schéma à suivre pour votre propre aut
    → normal      → arrêt            → boost        → normal     → arrêt
 - CHAUFFAGE normal & boost seulement si mode_intelligent = on
 - PRÉCHAUFFE optionnelle mais recommandée et suit automatiquement mode_adaptatif = on
-- STOP (arrêt) toujours
+- ARRÊT toujours, tant que l'automatisation est active
+- SmartHRT OFF (carte ou autre) désactive aussi l'automatisation de la pièce (blueprint ou la vôtre) : plus rien ne chauffe ni ne coupe
 - HEURE décalage peut se régler dans la carte (par défaut N = 30 min, M = 5 min)
 ```
 
 * La **PRÉCHAUFFE** sert l'apprentissage : la pièce entame la nuit en régime permanent, et SmartHRT apprend le RCth sur une décroissance propre.
 * L'**ARRÊT après l'heure cible** : l'inertie de la pièce maintient la température un moment. À désactiver si un calendrier de chauffage prend le relais la journée.
 * Seule la RELANCE suit un état SmartHRT ; les autres étapes suivent les heures réglées sur la carte.
+* `smarthrt_card.heating_now` (`stop` / `heat`) applique une étape tout de suite, par exemple depuis un mode de présence. Contrat, événement et modèle pour votre propre automation : [docs/heating-automation.md](docs/heating-automation.md) (en anglais).
 
 ## 📝 Changelog
 

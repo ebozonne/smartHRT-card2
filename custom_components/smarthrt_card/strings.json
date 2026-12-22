@@ -41,6 +41,34 @@
           "description": "The SmartHRT target hour (time) entity of the room."
         }
       }
+    },
+    "link_automation": {
+      "name": "Link heating automation",
+      "description": "Sets the heating automation of a SmartHRT instance (card option automation). Empty: the automation created from the SmartHRT Card blueprint. SmartHRT on/off then enables/disables this automation.",
+      "fields": {
+        "target_entity": {
+          "name": "SmartHRT entity",
+          "description": "Any entity of the SmartHRT instance."
+        },
+        "automation": {
+          "name": "Automation",
+          "description": "Your own heating automation; leave empty for the blueprint one."
+        }
+      }
+    },
+    "heating_now": {
+      "name": "Heating now",
+      "description": "Asks the heating automation of SmartHRT instances to stop or heat now, with its own heaters (event smarthrt_card_command).",
+      "fields": {
+        "target_entity": {
+          "name": "SmartHRT entities",
+          "description": "One entity of each SmartHRT instance (e.g. their smart heating switch)."
+        },
+        "action": {
+          "name": "Action",
+          "description": "stop, heat, or resume (heat only between the target hour and the heating stop hour)."
+        }
+      }
     }
   },
   "issues": {

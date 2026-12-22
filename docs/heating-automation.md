@@ -1,0 +1,161 @@
+# Heating automation: contract, blueprint, custom automations
+
+Reference for developers and for anyone writing their own room automation. User setup is in the [README](../README.md#-heating-automation).
+
+SmartHRT computes **when** to heat. One automation per room drives the heaters. The SmartHRT Card integration links each SmartHRT instance to its room automation and keeps both in step.
+
+## The contract
+
+| Rule | Where |
+|------|-------|
+| SmartHRT on/off = the smart heating switch of the instance (`switch.<prefix>_mode_chauffage_intelligent`, unique id `<entry_id>_smartheating_mode`) | SmartHRT |
+| When that switch goes **on → off**, the room automation is disabled (`automation.turn_off` with `stop_actions: true`); **off → on** enables it | integration, `room_link.py` |
+| The sync applies whatever changed the switch: the card, a script, a presence mode, voice | integration |
+| `unavailable` / `unknown` transitions (startup, restore) never touch the automation | integration |
+| `smarthrt_card.heating_now` asks the room automation to stop or heat at once | integration → event → automation |
+
+Consequence: **SmartHRT off = nothing heats nor stops the room.** Turning the heaters off is up to the user (or to `heating_now: stop` before switching off).
+
+### Which automation is the room automation
+
+1. The automation set in the card option `automation: automation.my_heating`. The card registers it with the `link_automation` service when it loads and when its switch is used; the link is stored in the integration options (`automations`: SmartHRT entry id → automation entity id).
+2. Else the automation created from the bundled blueprint `smarthrt_card/smarthrt_heating.yaml` whose `smart_switch` input is this instance's switch.
+3. Else none: the switch changes nothing else, `heating_now` logs a warning.
+
+`automation: none` on the card removes the explicit link, so rule 2 applies again.
+
+## Services
+
+### `smarthrt_card.link_automation`
+
+| Field | Required | Value |
+|-------|----------|-------|
+| `target_entity` | yes | any entity of the SmartHRT instance |
+| `automation` | no | automation entity id; empty or `none` = back to the blueprint automation |
+
+Stores only on change. Called by the card; useful in YAML for a room without a card.
+
+### `smarthrt_card.heating_now`
+
+| Field | Required | Value |
+|-------|----------|-------|
+| `target_entity` | yes | one or more entities of SmartHRT instances |
+| `action` | yes | `stop`, `heat`, or `resume` (= `heat` only between the target hour and the heating stop hour of the instance, else nothing) |
+
+Fires the event below if the room automation exists and is **on** (if the smart switch was just switched on, waits up to 3 s for the sync to enable it), then waits (10 s max) until the automation has no run in progress, so a caller can switch SmartHRT off right after:
+
+```yaml
+- action: smarthrt_card.heating_now
+  data:
+    target_entity: switch.salon_mode_chauffage_intelligent
+    action: stop
+- action: switch.turn_off
+  target:
+    entity_id: switch.salon_mode_chauffage_intelligent
+```
+
+## Event `smarthrt_card_command`
+
+```yaml
+event_type: smarthrt_card_command
+data:
+  smart_switch: switch.salon_mode_chauffage_intelligent   # filter on this
+  automation: automation.smarthrt_heating_salon          # the resolved room automation
+  action: stop                                           # stop | heat
+```
+
+The event is fired for every command; each automation filters on `smart_switch` (or `automation`).
+
+## Bundled blueprint
+
+File: `custom_components/smarthrt_card/blueprints/smarthrt_heating.yaml`, copied to `/config/blueprints/automation/smarthrt_card/` at each setup of the integration (replaced on update: copy it under another name to customize it). Mode `queued`, max 10.
+
+| Trigger id | When | Action |
+|------------|------|--------|
+| `preheat` | stop hour − N min | normal heating, if preheat on and adaptive mode on |
+| `stop_night` | stop hour | stop |
+| `recovery` | SmartHRT state → `heating_process` | boost |
+| `target` | target hour | normal heating, then stop after M min if enabled |
+| `command` | event `smarthrt_card_command` for this smart switch | `heat` → normal heating, `stop` → stop |
+
+- Heating (normal or boost) needs `heating_allowed`: smart switch on, and the optional main switch in the expected state. `heat` follows the same rule.
+- Stops always apply while the automation is on.
+- Heater types: `switch` / `input_boolean` (on/off), pilot wire `select` (options per step), `climate` (`hvac_mode` heat/off, optional presets).
+- Queued mode: a command sent during the M-minute delay after the target hour runs after it; `heating_now` stops waiting after 10 s.
+
+## Orchestrator blueprint (presence modes)
+
+File: `blueprints/smarthrt_orchestrator.yaml`, installed next to the heating blueprint. One automation for the house:
+
+- input: a mode selector (`input_select` / `select`), up to 4 modes, each = an option name + the smart switches of the SmartHRT instances on in that mode;
+- every switch listed in any mode and not in the current mode is switched off; a mode not listed (e.g. away) switches them all off;
+- on a real mode change (not at startup): `heating_now: stop` for the instances switched off (option), then `heating_now: resume` for the instances switched on (option);
+- at startup: switches aligned only, nothing stopped nor heated.
+
+It replaces a hand-written router (lists of heaters and automations): the integration does the rest (automation sync, room heaters through each room automation).
+
+## Template for a custom automation
+
+Set `automation: automation.my_heating` on the card (or call `link_automation`), then follow this skeleton. Replace the `<…>` placeholders by the entities of your SmartHRT instance (the same ones the blueprint asks for: two timestamp sensors, the state sensor, the smart switch) and `switch.my_heater` by your heaters.
+
+```yaml
+alias: My heating (salon)
+mode: queued
+triggers:
+  - trigger: time
+    at: sensor.<stop_hour_timestamp>
+    id: stop
+  - trigger: state
+    entity_id: sensor.<smarthrt_state>
+    to: heating_process                             # recovery
+    id: boost
+  - trigger: time
+    at: sensor.<target_hour_timestamp>
+    id: heat
+  - trigger: event
+    event_type: smarthrt_card_command
+    event_data:
+      smart_switch: switch.<smart_switch>
+    id: command
+variables:
+  step: >-
+    {{ trigger.event.data.action if trigger.id == 'command' else trigger.id }}
+actions:
+  - choose:
+      - conditions:
+          - "{{ step in ['heat', 'boost'] }}"
+          - condition: state
+            entity_id: switch.<smart_switch>
+            state: "on"
+        sequence:
+          - action: switch.turn_on
+            target:
+              entity_id: switch.my_heater
+      - conditions: "{{ step == 'stop' }}"
+        sequence:
+          - action: switch.turn_off
+            target:
+              entity_id: switch.my_heater
+```
+
+Rules to keep:
+
+- heat only when the smart switch is on; stop without condition;
+- handle the `command` trigger, otherwise `heating_now` does nothing for this room;
+- do not enable or disable the automation yourself from inside it: the integration does it with the smart switch.
+
+## Card side
+
+- The card switch only toggles the smart switch; the integration syncs the automation.
+- Expert mode: when SmartHRT is on and its room automation is off, the automation button blinks red (`mdi:robot-off`), a sign that something disabled it by hand.
+
+## Code map
+
+| File | Role |
+|------|------|
+| `room_link.py` | `RoomLinks`: resolution, switch tracking, `async_link`, `async_command` |
+| `__init__.py` | services `link_automation`, `heating_now`; persistence of `automations` |
+| `const.py` | `OPT_AUTOMATIONS`, `BLUEPRINT_PATH`, `EVENT_COMMAND`, `COMMAND_ACTIONS` |
+| `blueprints/smarthrt_heating.yaml` | bundled blueprint, `command` trigger |
+| `blueprints/smarthrt_orchestrator.yaml` | presence modes → SmartHRT on/off, `heating_now` stop / resume |
+| `frontend/smarthrt-card.js` | `_syncAutomationLink()`, `_linkedAutomation()`, `auto-off` warning |

@@ -33,7 +33,12 @@ class FollowAlarmSwitch(SmartHRTCardEntity, SwitchEntity):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         # Diagnostics (source, last decision) + link key for the card.
-        return {**super().extra_state_attributes, "alarm_source": self.follower.source, **self.follower.status}
+        return {
+            **super().extra_state_attributes,
+            "alarm_source": self.follower.source,
+            "default_time": self.follower.default_time,
+            **self.follower.status,
+        }
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         await self.follower.async_set_enabled(True)

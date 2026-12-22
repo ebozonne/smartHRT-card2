@@ -92,6 +92,8 @@ const SMARTHRT_EN_FALLBACK = {
   editor_history_days: 'Expert chart history (days)',
   editor_alarm: 'Alarm link button (⏰)',
   title_automation: 'Heating automation',
+  title_auto_disabled: 'Heating automation disabled: SmartHRT is on but nothing drives the heaters',
+  title_auto_still_on: 'SmartHRT is off but its heating automation is still on: stops still apply. Switch SmartHRT on then off to align',
   editor_auto_title: 'Heating automation',
   editor_auto_mode: 'Automation',
   editor_auto_mode_smarthrt: 'SmartHRT automation (simple, recommended)',
@@ -109,6 +111,7 @@ const SMARTHRT_EN_FALLBACK = {
   editor_auto_boost_preset: 'Thermostat preset: recovery (boost)',
   editor_auto_preheat: 'Learning preheat before the stop hour (recommended)',
   editor_auto_preheat_minutes: 'Preheat duration',
+  editor_auto_preheat_warn: '⚠ Preheat ({n} min) is longer than the heated period from the target hour to the stop hour ({w} min): it starts before the target hour and may heat during the night learning (RCth). Shorten it or turn it off.',
   editor_auto_stop_after_target: 'Stop after the target hour',
   editor_auto_stop_after_target_minutes: 'Delay after the target hour',
   editor_auto_main_switch: 'Main heating switch (optional, e.g. season)',
@@ -297,6 +300,30 @@ class SmartHRTCard extends HTMLElement {
     return !!dev && (!!smarthrtFindAuto(this._hass, dev) || !!this._hass.user?.is_admin);
   }
 
+  /** Entity id of the room heating automation (option `automation`, else the blueprint one), or null. */
+  _linkedAutomation() {
+    const { mode, entity } = smarthrtAutoMode(this._config.automation);
+    if (mode === 'none') return null;
+    if (mode === 'custom') return this._hass.states[entity] ? entity : null;
+    const dev = this._deviceId();
+    return dev ? (smarthrtFindAuto(this._hass, dev)?.entity_id || null) : null;
+  }
+
+  /** Tell the integration which automation is the room's (option `automation`), once per load. */
+  async _syncAutomationLink(force = false) {
+    if (!this._hass?.services?.smarthrt_card?.link_automation) return;
+    const { mode, entity } = smarthrtAutoMode(this._config.automation);
+    const key = mode === 'custom' ? entity : '';
+    if (!force && this._linkSent === key) return;
+    const target = this._eid('switch_enabled');
+    if (!target || !this._hass.states[target]) return;
+    this._linkSent = key;
+    try {
+      await this._hass.callService('smarthrt_card', 'link_automation',
+        key ? { target_entity: target, automation: key } : { target_entity: target });
+    } catch (err) { this._linkSent = undefined; }
+  }
+
   /** Write card options (e.g. automation) into the dashboard config (storage dashboards). */
   async _saveCardOptions(patch) {
     const urlPath = !this._hass.panelUrl || this._hass.panelUrl === 'lovelace' ? null : this._hass.panelUrl;
@@ -432,6 +459,7 @@ class SmartHRTCard extends HTMLElement {
     try {
       if (!this._rendered) { this._render(); this._rendered = true; }
       else this._update();
+      this._syncAutomationLink(); // once per load (no-op when unchanged)
     } catch(e) {
       console.error('SmartHRT Card error:', e);
       this.shadowRoot.innerHTML = `<ha-card style="padding:12px;color:red;font-size:0.8em;">
@@ -1002,6 +1030,14 @@ class SmartHRTCard extends HTMLElement {
 
     // Read adaptive switch state
     const adaptiveOn = this._estate('switch_adaptive') === 'on';
+    // SmartHRT on/off and its heating automation out of step:
+    // on + automation off = nothing drives the heaters (red, blinking);
+    // off + automation on = stops still apply (orange, e.g. after an upgrade).
+    const autoId = this._linkedAutomation();
+    const autoState = autoId ? this._hass.states[autoId]?.state : undefined;
+    const smartState = this._estate('switch_enabled');
+    const autoOff = smartState === 'on' && autoState === 'off';
+    const autoStillOn = smartState === 'off' && autoState === 'on';
     const relaxDisabled = !adaptiveOn;
 
     this.shadowRoot.innerHTML = `
@@ -1021,6 +1057,9 @@ class SmartHRTCard extends HTMLElement {
         .btn-expert:hover { opacity: 1; }
         .btn-detail { background: none; border: none; cursor: pointer; font-size: 1.1em; opacity: 0.6; padding: 2px; line-height: 1; }
         .btn-detail:hover { opacity: 1; }
+        .btn-detail.auto-off { opacity: 1; color: var(--error-color, #db4437); animation: smarthrt-blink 1s steps(2, start) infinite; }
+        @keyframes smarthrt-blink { to { visibility: hidden; } }
+        .btn-detail.auto-on { opacity: 1; color: var(--warning-color, #ff9800); }
         /* Relaxation row — full width, no overflow */
         .relax-row { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; width: 100%; box-sizing: border-box; min-width: 0; }
         .relax-brain { background: none; border: none; cursor: pointer; font-size: 1.2em; padding: 0; line-height: 1; flex-shrink: 0; }
@@ -1051,7 +1090,11 @@ class SmartHRTCard extends HTMLElement {
           <span class="exp-title">${this._displayName()} — RCth</span>
           <div class="exp-meta">
             <span class="npts" title="${this._config.history_days}d">${nPts > 0 ? nPts+'pt' : ''}</span>
-            ${this._autoButtonVisible() ? `<button class="btn-detail" id="btn-auto" title="${this._tr('title_automation')}"><ha-icon icon="${SMARTHRT_AUTOMATION_ICON}" style="--mdc-icon-size:20px;"></ha-icon></button>` : ''}
+            ${this._autoButtonVisible() ? (autoOff
+              ? `<button class="btn-detail auto-off" id="btn-auto" title="${this._tr('title_auto_disabled')}"><ha-icon icon="mdi:robot-off" style="--mdc-icon-size:20px;"></ha-icon></button>`
+              : autoStillOn
+              ? `<button class="btn-detail auto-on" id="btn-auto" title="${this._tr('title_auto_still_on')}"><ha-icon icon="mdi:robot-confused" style="--mdc-icon-size:20px;"></ha-icon></button>`
+              : `<button class="btn-detail" id="btn-auto" title="${this._tr('title_automation')}"><ha-icon icon="${SMARTHRT_AUTOMATION_ICON}" style="--mdc-icon-size:20px;"></ha-icon></button>`) : ''}
             <button class="btn-detail" id="btn-detail" title="${this._tr('title_details')}">📊</button>
             <button class="btn-expert" id="btn-expert" title="${this._tr('title_back')}">⚙</button>
           </div>
@@ -1135,6 +1178,9 @@ class SmartHRTCard extends HTMLElement {
       this._openDialog(SMARTHRT_KEYS.dialog_stop, 'time_stop', this._el.valStop.textContent));
     r.getElementById('block-target').addEventListener('click', () =>
       this._openDialog(SMARTHRT_KEYS.dialog_target, 'time_target', this._el.valTarget.textContent));
+    // Typed by the user since the dialog opened: only then OK writes the hour.
+    for (const ev of ['input', 'change'])
+      this._el.dialogInput.addEventListener(ev, () => { this._dialogDirty = true; });
     this._el.alarmToggle.addEventListener('click', () => {
       const link = this._alarmLink();
       if (!link.switchId) {
@@ -1168,8 +1214,12 @@ class SmartHRTCard extends HTMLElement {
     r.getElementById('dialog-cancel').addEventListener('click', () => this._closeDialog());
     r.getElementById('dialog-ok').addEventListener('click',     () => this._confirmDialog());
     r.getElementById('btn-expert').addEventListener('click',    () => this._toggleExpert());
-    this._el.switchEl.addEventListener('change', (e) => {
-      this._hass.callService('switch', e.target.checked ? 'turn_on' : 'turn_off', {
+    // SmartHRT on/off: the integration enables / disables the room heating automation
+    // with it (room_link.py), whatever switches it (card, scripts, voice).
+    this._el.switchEl.addEventListener('change', async (e) => {
+      const on = e.target.checked;
+      await this._syncAutomationLink(true);
+      this._hass.callService('switch', on ? 'turn_on' : 'turn_off', {
         entity_id: this._eid('switch_enabled'),
       });
     });
@@ -1204,6 +1254,7 @@ class SmartHRTCard extends HTMLElement {
 
   _openDialog(title, key, currentVal) {
     this._dialogSuffix = key;
+    this._dialogDirty = false;
     this.shadowRoot.getElementById('dialog-title').textContent = title;
     this._el.dialogInput.value = (currentVal && currentVal !== '—') ? currentVal.trim() : '';
     this._el.dialogOverlay.classList.add('open');
@@ -1306,8 +1357,9 @@ class SmartHRTCard extends HTMLElement {
         `<option value="${o}"${o === cur ? ' selected' : ''}>${fn(o)}</option>`).join('');
     }
     el.alarmSource.hidden = !on || !sel;
-    // While following, show the live target hour (set by the integration)
-    if (on) el.dialogInput.value = (this._estate('time_target') || '').slice(0, 5);
+    // Show the live target hour (set by the integration: alarm, or default hour when
+    // the link is switched off) as long as the user has not typed another one.
+    if (on || !this._dialogDirty) el.dialogInput.value = (this._estate('time_target') || '').slice(0, 5);
   }
 
   _confirmDialog() {
@@ -1316,7 +1368,9 @@ class SmartHRTCard extends HTMLElement {
       this._closeDialog(); // target driven by the alarm: nothing to write
       return;
     }
-    if (val && this._dialogSuffix) {
+    // Unchanged field: nothing to write (a stale value would overwrite the hour
+    // just restored by the integration, and become the new default hour).
+    if (val && this._dialogSuffix && this._dialogDirty) {
       this._hass.callService('time', 'set_value', {
         entity_id: this._eid(this._dialogSuffix), time: val,
       });
@@ -1762,7 +1816,9 @@ class SmartHRTAutoPanel extends HTMLElement {
     this._btn.addEventListener('click', () => this._submit());
     this._msg = document.createElement('div');
     this._msg.style.cssText = 'margin-top:8px;font-size:0.9em;color:var(--secondary-text-color);';
-    this.append(this._head, this._form, this._btn, this._open, this._msg);
+    this._warn = document.createElement('div');
+    this._warn.style.cssText = 'margin-top:8px;font-size:0.9em;color:var(--warning-color, #ff9800);';
+    this.append(this._head, this._form, this._warn, this._btn, this._open, this._msg);
   }
 
   _render(force = false) {
@@ -1796,6 +1852,22 @@ class SmartHRTAutoPanel extends HTMLElement {
       this._form.hass = this._hass;
       this._form.data = d;
     }
+    const w = showForm && d.preheat ? this._heatedMinutes(ents) : null;
+    const n = Number(d.preheat_minutes) || 0;
+    this._warn.textContent = w !== null && n > w
+      ? smarthrtT('editor_auto_preheat_warn').replace('{n}', n).replace('{w}', w) : '';
+  }
+
+  /** Minutes from the target hour to the stop hour, across midnight (e.g. 10:15 → 23:00 = 765). */
+  _heatedMinutes(ents) {
+    const mins = (eid) => {
+      const v = this._hass.states[eid]?.state;
+      const t = v ? new Date(v) : null;
+      return t && !isNaN(t) ? t.getHours() * 60 + t.getMinutes() : null;
+    };
+    const target = mins(ents?.target_sensor), stop = mins(ents?.stop_sensor);
+    if (target === null || stop === null) return null;
+    return (((stop - target) % 1440) + 1440) % 1440;
   }
 
   async _submit() {

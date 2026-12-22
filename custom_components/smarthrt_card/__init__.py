@@ -19,7 +19,7 @@ from pathlib import Path
 
 import voluptuous as vol
 
-from homeassistant.components.frontend import add_extra_js_url
+from homeassistant.components.frontend import add_extra_js_url, remove_extra_js_url
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
@@ -29,16 +29,24 @@ from homeassistant.helpers import config_validation as cv, entity_registry as er
 from homeassistant.helpers import device_registry as dr
 
 from .const import (
+    ATTR_ACTION,
+    ATTR_AUTOMATION,
     ATTR_TARGET_ENTITY,
+    COMMAND_ACTIONS,
     DOMAIN,
     FRONTEND_MODULE,
     FRONTEND_URL,
+    OPT_AUTOMATIONS,
     OPT_LINKS,
+    SERVICE_HEATING_NOW,
     SERVICE_LINK_ALARM,
+    SERVICE_LINK_AUTOMATION,
     SMARTHRT_DOMAIN,
+    SMARTHRT_UID_TARGET_HOUR,
 )
 from .follower import AlarmFollower
 from .legacy import async_setup_legacy_check
+from .room_link import RoomLinks
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -47,26 +55,43 @@ PLATFORMS = [Platform.SWITCH, Platform.SELECT]
 type SmartHRTCardConfigEntry = ConfigEntry[dict[str, AlarmFollower]]
 
 LINK_SCHEMA = vol.Schema({vol.Required(ATTR_TARGET_ENTITY): cv.entity_id})
+LINK_AUTOMATION_SCHEMA = vol.Schema({
+    vol.Required(ATTR_TARGET_ENTITY): cv.entity_id,
+    vol.Optional(ATTR_AUTOMATION): vol.Any(None, "", "none", cv.entity_domain("automation")),
+})
+HEATING_NOW_SCHEMA = vol.Schema({
+    vol.Required(ATTR_TARGET_ENTITY): cv.entity_ids,
+    vol.Required(ATTR_ACTION): vol.In(COMMAND_ACTIONS),
+})
 
 
 async def _async_register_frontend(hass: HomeAssistant) -> None:
-    """Serve frontend/ and load the card module on every frontend page (once per run).
+    """Serve frontend/ and load the card module on every frontend page.
 
     The module URL carries a hash of the card file, so browsers fetch the new card
-    after an update (no manual Lovelace resource, no ?v= to bump).
+    after an update (no manual Lovelace resource, no ?v= to bump). The hash is
+    recomputed at each setup of the entry: after copying a new card file, reloading
+    the SmartHRT Card integration is enough (no Home Assistant restart), then a page
+    reload picks the new URL.
     """
-    if hass.data.get(f"{DOMAIN}_frontend"):
-        return
-    hass.data[f"{DOMAIN}_frontend"] = True
     folder = Path(__file__).parent / "frontend"
     card = folder / FRONTEND_MODULE
+    if not hass.data.get(f"{DOMAIN}_static"):
+        hass.data[f"{DOMAIN}_static"] = True
+        await hass.http.async_register_static_paths(
+            [StaticPathConfig(FRONTEND_URL, str(folder), cache_headers=False)]
+        )
     digest = await hass.async_add_executor_job(
         lambda: hashlib.sha256(card.read_bytes()).hexdigest()[:12]
     )
-    await hass.http.async_register_static_paths(
-        [StaticPathConfig(FRONTEND_URL, str(folder), cache_headers=False)]
-    )
-    add_extra_js_url(hass, f"{FRONTEND_URL}/{FRONTEND_MODULE}?v={digest}")
+    url = f"{FRONTEND_URL}/{FRONTEND_MODULE}?v={digest}"
+    old = hass.data.get(f"{DOMAIN}_js_url")
+    if old == url:
+        return
+    if old:
+        remove_extra_js_url(hass, old)
+    add_extra_js_url(hass, url)
+    hass.data[f"{DOMAIN}_js_url"] = url
 
 
 async def _async_install_blueprints(hass: HomeAssistant) -> None:
@@ -111,7 +136,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartHRTCardConfigEntry)
     @callback
     def persist(follower: AlarmFollower) -> None:
         links = _links(entry)
-        links[follower.smarthrt_entry_id] = {"enabled": follower.enabled, "source": follower.source}
+        links[follower.smarthrt_entry_id] = {
+            "enabled": follower.enabled,
+            "source": follower.source,
+            "default_time": follower.default_time,
+        }
         hass.config_entries.async_update_entry(entry, options={**entry.options, OPT_LINKS: links})
 
     followers: dict[str, AlarmFollower] = {}
@@ -122,7 +151,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartHRTCardConfigEntry)
             continue
         name = smarthrt_entry.data.get("name") or smarthrt_entry.title
         followers[sid] = AlarmFollower(
-            hass, sid, name, cfg.get("enabled", False), cfg.get("source"), persist
+            hass, sid, name, cfg.get("enabled", False), cfg.get("source"), persist,
+            cfg.get("default_time"),
         )
     entry.runtime_data = followers
 
@@ -147,12 +177,57 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartHRTCardConfigEntry)
             return
         # New link: enabled; phone pre-selected when there is exactly one (select.py).
         links = _links(entry)
-        links[sid] = {"enabled": True, "source": None}
+        # The current target hour becomes the default, before any alarm overwrites it.
+        target_id = er.async_get(hass).async_get_entity_id(
+            "time", SMARTHRT_DOMAIN, f"{sid}_{SMARTHRT_UID_TARGET_HOUR}"
+        )
+        state = hass.states.get(target_id) if target_id else None
+        default = state.state if state and state.state.count(":") == 2 else None
+        links[sid] = {"enabled": True, "source": None, "default_time": default}
         hass.config_entries.async_update_entry(entry, options={**entry.options, OPT_LINKS: links})
         await hass.config_entries.async_reload(entry.entry_id)
 
     if not hass.services.has_service(DOMAIN, SERVICE_LINK_ALARM):
         hass.services.async_register(DOMAIN, SERVICE_LINK_ALARM, link_alarm, schema=LINK_SCHEMA)
+
+    # Room link: SmartHRT on/off drives its heating automation (room_link.py)
+    @callback
+    def persist_automations(automations: dict[str, str]) -> None:
+        hass.config_entries.async_update_entry(
+            entry, options={**entry.options, OPT_AUTOMATIONS: dict(automations)}
+        )
+
+    room_links = RoomLinks(hass, entry.options.get(OPT_AUTOMATIONS, {}), persist_automations)
+    hass.data[f"{DOMAIN}_room_links"] = room_links
+    room_links.async_start()
+    entry.async_on_unload(room_links.async_stop)
+
+    async def link_automation(call: ServiceCall) -> None:
+        """Card option `automation`: the room heating automation (empty = blueprint one)."""
+        try:
+            await hass.data[f"{DOMAIN}_room_links"].async_link(
+                call.data[ATTR_TARGET_ENTITY], call.data.get(ATTR_AUTOMATION)
+            )
+        except ValueError as err:
+            raise ServiceValidationError(str(err)) from err
+
+    async def heating_now(call: ServiceCall) -> None:
+        """Ask the room automation(s) to stop or heat now (e.g. leaving for holidays)."""
+        links = hass.data[f"{DOMAIN}_room_links"]
+        for target in call.data[ATTR_TARGET_ENTITY]:
+            try:
+                await links.async_command(target, call.data[ATTR_ACTION])
+            except ValueError as err:
+                raise ServiceValidationError(str(err)) from err
+
+    if not hass.services.has_service(DOMAIN, SERVICE_LINK_AUTOMATION):
+        hass.services.async_register(
+            DOMAIN, SERVICE_LINK_AUTOMATION, link_automation, schema=LINK_AUTOMATION_SCHEMA
+        )
+    if not hass.services.has_service(DOMAIN, SERVICE_HEATING_NOW):
+        hass.services.async_register(
+            DOMAIN, SERVICE_HEATING_NOW, heating_now, schema=HEATING_NOW_SCHEMA
+        )
     return True
 
 
@@ -162,6 +237,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: SmartHRTCardConfigEntry
 
 async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     hass.services.async_remove(DOMAIN, SERVICE_LINK_ALARM)
+    hass.services.async_remove(DOMAIN, SERVICE_LINK_AUTOMATION)
+    hass.services.async_remove(DOMAIN, SERVICE_HEATING_NOW)
 
 
 async def async_remove_config_entry_device(

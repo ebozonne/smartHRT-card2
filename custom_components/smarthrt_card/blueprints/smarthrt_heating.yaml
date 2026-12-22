@@ -9,8 +9,10 @@ blueprint:
     when SmartHRT starts the recovery, NORMAL heating at the target hour, optional
     stop a few minutes after the target hour. Heating starts only when SmartHRT
     smart heating is on (and the optional main heating switch allows it); stops
-    always apply. Create it from the SmartHRT card: the SmartHRT entities are
-    filled in for you.
+    always apply while the automation is on. SmartHRT on/off (card switch) also
+    enables/disables this automation. The smarthrt_card.heating_now action (stop /
+    heat) applies a step at once with these heaters. Create it from the SmartHRT
+    card: the SmartHRT entities are filled in for you.
   domain: automation
   source_url: https://github.com/ebozonne/smartHRT-card2/blob/main/custom_components/smarthrt_card/blueprints/smarthrt_heating.yaml
   author: ebozonne
@@ -149,6 +151,12 @@ triggers:
   - trigger: time
     at: !input target_sensor
     id: target
+  # smarthrt_card.heating_now: stop / heat now (for this room only)
+  - trigger: event
+    event_type: smarthrt_card_command
+    event_data:
+      smart_switch: !input smart_switch
+    id: command
 
 variables:
   heater_input: !input heater
@@ -171,9 +179,11 @@ variables:
   heating_allowed: >-
     {{ is_state(smart_switch, 'on')
        and (main_switch in ['', none] or is_state(main_switch, main_switch_state)) }}
+  command: >-
+    {{ trigger.event.data.action if trigger.id == 'command' else '' }}
   heat: >-
     {{ heating_allowed and (
-         trigger.id in ['recovery', 'target']
+         trigger.id in ['recovery', 'target'] or command == 'heat'
          or (trigger.id == 'preheat' and preheat and is_state(adaptive_switch, 'on'))) }}
   boost: "{{ trigger.id == 'recovery' }}"
 
@@ -207,7 +217,7 @@ actions:
                           target: {entity_id: "{{ repeat.item }}"}
                           data: {preset_mode: "{{ preset }}"}
   # Stops always apply (even with SmartHRT off): disable this automation to stop it.
-  - if: "{{ trigger.id == 'stop_night' or (trigger.id == 'target' and stop_after_target) }}"
+  - if: "{{ trigger.id == 'stop_night' or command == 'stop' or (trigger.id == 'target' and stop_after_target) }}"
     then:
       - if: "{{ trigger.id == 'target' }}"
         then:

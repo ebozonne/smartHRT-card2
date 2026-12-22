@@ -10,6 +10,8 @@ DOMAIN = "smarthrt_card"
 SMARTHRT_DOMAIN = "smarthrt"
 SMARTHRT_UID_TARGET_HOUR = "target_hour"  # time.<p>_heure_cible / _target_hour
 SMARTHRT_UID_MACHINE_STATE = "state"  # sensor.<p>_etat_machine / _machine_state
+SMARTHRT_UID_STOP_HOUR = "recoverycalc_hour"  # time.<p>_heure_coupure_chauffage
+SMARTHRT_UID_SMART_SWITCH = "smartheating_mode"  # switch.<p>_mode_chauffage_intelligent
 
 # Machine states during which the target hour must not be changed
 # (a recovery is running toward the current target).
@@ -22,8 +24,22 @@ RECHECK_AFTER_TARGET = timedelta(minutes=1)
 # Select option meaning "no alarm source chosen".
 SOURCE_NONE = "none"
 
-# Config entry options: {"links": {<smarthrt entry_id>: {"enabled": bool, "source": str|None}}}
+# Config entry options: {"links": {<smarthrt entry_id>: {"enabled": bool, "source": str|None,
+#                                                       "default_time": "HH:MM:SS"|None}}}
 OPT_LINKS = "links"
+
+# Room heating automation link {<smarthrt entry_id>: automation entity_id} (card option).
+OPT_AUTOMATIONS = "automations"
+# Bundled blueprint, as referenced by automations created from it.
+BLUEPRINT_PATH = "smarthrt_card/smarthrt_heating.yaml"
+# Event asking the room automation to apply a step now: {smart_switch, automation, action}.
+EVENT_COMMAND = "smarthrt_card_command"
+SERVICE_LINK_AUTOMATION = "link_automation"
+SERVICE_HEATING_NOW = "heating_now"
+ATTR_AUTOMATION = "automation"
+ATTR_ACTION = "action"
+# resume = heat only between the target hour and the stop hour (day-time arrival)
+COMMAND_ACTIONS = ("stop", "heat", "resume")
 
 # Service called by the card's ⏰ button.
 SERVICE_LINK_ALARM = "link_alarm"

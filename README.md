@@ -135,13 +135,15 @@ What the automation does (also the pattern to follow for your own automation):
    → normal    → off                → boost        → normal     → off
 - HEATING normal & boost only if smart_heating = on
 - PREHEAT optional but recommended and follows adaptive mode = on
-- STOP (off) always apply
+- STOP (off) always apply while the automation is on
+- SmartHRT OFF (card or anything else) also disables the room automation (blueprint or your own): nothing heats nor stops
 - TIME offset can be set in the card (default N = 30 min, M = 5 min)
 ```
 
 * **PREHEAT** is for learning: the room starts the night in steady state, so SmartHRT learns RCth from a clean temperature decay.
 * **STOP after the target hour**: the room inertia keeps the temperature for a while. Turn it off if a heating schedule takes over during the day.
 * Only RECOVERY follows a SmartHRT state; the other steps follow the hours you set on the card.
+* `smarthrt_card.heating_now` (`stop` / `heat`) applies a step at once, e.g. from a presence mode. Contract, event and a template for your own automation: [docs/heating-automation.md](docs/heating-automation.md).
 
 ## 📝 Changelog
 

@@ -6,3 +6,31 @@ link_alarm:
         entity:
           integration: smarthrt
           domain: time
+link_automation:
+  fields:
+    target_entity:
+      required: true
+      selector:
+        entity:
+          integration: smarthrt
+    automation:
+      required: false
+      selector:
+        entity:
+          domain: automation
+heating_now:
+  fields:
+    target_entity:
+      required: true
+      selector:
+        entity:
+          integration: smarthrt
+          multiple: true
+    action:
+      required: true
+      selector:
+        select:
+          options:
+            - stop
+            - heat
+            - resume

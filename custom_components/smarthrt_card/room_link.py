@@ -1,0 +1,216 @@
+"""Room link: one SmartHRT instance <-> its heating automation.
+
+Contract (see docs/heating-automation.md):
+- SmartHRT on/off = smart heating switch of the instance. When it changes, the room
+  heating automation is enabled / disabled with it (disabled with stop_actions), so
+  "SmartHRT off" means nothing heats nor stops the room, whatever switched it off
+  (card, scripts, voice, a presence mode...).
+- The room automation is the one linked by the card (option `automation:`, stored by
+  the `link_automation` service), else the automation created from the bundled
+  blueprint whose smart switch input is this instance's switch.
+- `heating_now` asks the room automation to apply a step at once (stop or heat) by
+  firing the `smarthrt_card_command` event; the bundled blueprint handles it, custom
+  automations may listen to it.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from collections.abc import Callable
+import logging
+
+from homeassistant.components.automation import automations_with_blueprint
+from homeassistant.const import STATE_OFF, STATE_ON
+from homeassistant.core import CALLBACK_TYPE, Event, EventStateChangedData, HomeAssistant, callback
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.event import async_track_state_change_event
+from homeassistant.helpers.start import async_at_started
+from homeassistant.util import dt as dt_util
+
+from .const import (
+    BLUEPRINT_PATH,
+    EVENT_COMMAND,
+    SMARTHRT_DOMAIN,
+    SMARTHRT_UID_SMART_SWITCH,
+    SMARTHRT_UID_STOP_HOUR,
+    SMARTHRT_UID_TARGET_HOUR,
+)
+
+_LOGGER = logging.getLogger(__name__)
+
+# Wait for the automation to finish a command before returning (callers may disable it next).
+COMMAND_TIMEOUT = 10.0
+
+
+class RoomLinks:
+    """Keeps each SmartHRT instance and its heating automation on/off together."""
+
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        explicit: dict[str, str],
+        persist: Callable[[dict[str, str]], None],
+    ) -> None:
+        self.hass = hass
+        self.explicit = dict(explicit)  # SmartHRT entry_id -> automation entity_id (card option)
+        self._persist = persist
+        self._unsubs: list[CALLBACK_TYPE] = []
+        self._unsub_switches: CALLBACK_TYPE | None = None
+
+    # ── Resolution ───────────────────────────────────────────────────────
+    def smart_switch(self, smarthrt_entry_id: str) -> str | None:
+        return er.async_get(self.hass).async_get_entity_id(
+            "switch", SMARTHRT_DOMAIN, f"{smarthrt_entry_id}_{SMARTHRT_UID_SMART_SWITCH}"
+        )
+
+    def automation(self, smarthrt_entry_id: str) -> str | None:
+        """Room automation: explicit link, else the bundled blueprint one using this switch."""
+        linked = self.explicit.get(smarthrt_entry_id)
+        if linked:
+            return linked if self.hass.states.get(linked) else None
+        switch = self.smart_switch(smarthrt_entry_id)
+        if switch is None:
+            return None
+        # The switch is only used in templates / event data, so it is not a
+        # "referenced entity": read the blueprint input instead.
+        found = sorted(
+            auto for auto in automations_with_blueprint(self.hass, BLUEPRINT_PATH)
+            if self._blueprint_input(auto, "smart_switch") == switch
+        )
+        return found[0] if found else None
+
+    def _blueprint_input(self, automation: str, name: str) -> str | None:
+        component = self.hass.data.get("automation")
+        entity = component.get_entity(automation) if component else None
+        raw = getattr(entity, "raw_blueprint_inputs", None) or {}
+        use = raw.get("use_blueprint", raw) if isinstance(raw, dict) else {}
+        value = (use.get("input") or {}).get(name)
+        return value if isinstance(value, str) else None
+
+    def _time_of(self, smarthrt_entry_id: str, suffix: str) -> str | None:
+        eid = er.async_get(self.hass).async_get_entity_id(
+            "time", SMARTHRT_DOMAIN, f"{smarthrt_entry_id}_{suffix}"
+        )
+        state = self.hass.states.get(eid) if eid else None
+        return state.state if state and len(state.state) >= 5 and state.state[2] == ":" else None
+
+    def in_day(self, smarthrt_entry_id: str) -> bool:
+        """Now between the target hour and the stop hour (the heated part of the day)."""
+        start = self._time_of(smarthrt_entry_id, SMARTHRT_UID_TARGET_HOUR)
+        end = self._time_of(smarthrt_entry_id, SMARTHRT_UID_STOP_HOUR)
+        if start is None or end is None:
+            return False
+        now = dt_util.now().strftime("%H:%M:%S")
+        return start <= now < end if start <= end else (now >= start or now < end)
+
+    def entry_of(self, entity_id: str) -> str | None:
+        """SmartHRT config entry of any SmartHRT entity."""
+        reg = er.async_get(self.hass).async_get(entity_id)
+        if reg is None or reg.platform != SMARTHRT_DOMAIN:
+            return None
+        return reg.config_entry_id
+
+    # ── Lifecycle ────────────────────────────────────────────────────────
+    @callback
+    def async_start(self) -> None:
+        self._unsubs.append(async_at_started(self.hass, self._async_on_started))
+
+    async def _async_on_started(self, _hass: HomeAssistant) -> None:
+        self._track_switches()
+
+    @callback
+    def _track_switches(self) -> None:
+        if self._unsub_switches:
+            self._unsub_switches()
+        switches = [
+            s for e in self.hass.config_entries.async_entries(SMARTHRT_DOMAIN)
+            if (s := self.smart_switch(e.entry_id))
+        ]
+        self._unsub_switches = (
+            async_track_state_change_event(self.hass, switches, self._on_switch)
+            if switches else None
+        )
+
+    @callback
+    def async_stop(self) -> None:
+        for unsub in (*self._unsubs, self._unsub_switches):
+            if unsub:
+                unsub()
+        self._unsubs.clear()
+        self._unsub_switches = None
+
+    # ── Sync ─────────────────────────────────────────────────────────────
+    async def _on_switch(self, event: Event[EventStateChangedData]) -> None:
+        old, new = event.data["old_state"], event.data["new_state"]
+        if old is None or new is None or old.state == new.state:
+            return
+        if new.state not in (STATE_ON, STATE_OFF) or old.state not in (STATE_ON, STATE_OFF):
+            return  # restore / unavailable: leave the automation alone
+        sid = self.entry_of(new.entity_id)
+        auto = self.automation(sid) if sid else None
+        if auto is None:
+            _LOGGER.debug("%s: no heating automation found", new.entity_id)
+            return
+        state = self.hass.states.get(auto)
+        if state is None or state.state == new.state:
+            return
+        data = {"entity_id": auto}
+        if new.state == STATE_OFF:
+            data["stop_actions"] = True
+        await self.hass.services.async_call(
+            "automation", "turn_on" if new.state == STATE_ON else "turn_off", data,
+            blocking=True, context=event.context,
+        )
+        _LOGGER.info("%s %s with %s", auto, new.state, new.entity_id)
+
+    # ── Services ─────────────────────────────────────────────────────────
+    async def async_link(self, target_entity: str, automation: str | None) -> None:
+        """Card option `automation`: store the room automation (None = blueprint default)."""
+        sid = self.entry_of(target_entity)
+        if sid is None:
+            raise ValueError(f"{target_entity} is not a SmartHRT entity")
+        if automation in (None, "", "none"):
+            if self.explicit.pop(sid, None) is None:
+                return
+        elif self.explicit.get(sid) == automation:
+            return
+        else:
+            self.explicit[sid] = automation
+        self._persist(self.explicit)
+
+    async def async_command(self, target_entity: str, action: str) -> str | None:
+        """Ask the room automation to stop / heat / resume now; returns the automation or None."""
+        sid = self.entry_of(target_entity)
+        if sid is None:
+            raise ValueError(f"{target_entity} is not a SmartHRT entity")
+        if action == "resume":
+            if not self.in_day(sid):
+                _LOGGER.debug("%s: outside target hour - stop hour, resume ignored", target_entity)
+                return None
+            action = "heat"
+        auto = self.automation(sid)
+        switch = self.smart_switch(sid)
+        if auto is None or self.hass.states.get(auto) is None:
+            _LOGGER.warning("%s: no heating automation linked, %s ignored", target_entity, action)
+            return None
+        loop = asyncio.get_running_loop()
+        # Switched on just before (e.g. by an orchestrator): let the sync enable the automation.
+        if switch and self.hass.states.get(switch) and self.hass.states.get(switch).state == STATE_ON:
+            deadline = loop.time() + 3.0
+            while self.hass.states.get(auto).state != STATE_ON and loop.time() < deadline:
+                await asyncio.sleep(0.1)
+        if self.hass.states.get(auto).state != STATE_ON:
+            _LOGGER.warning("%s is disabled, %s ignored", auto, action)
+            return None
+        self.hass.bus.async_fire(
+            EVENT_COMMAND, {"smart_switch": switch, "automation": auto, "action": action}
+        )
+        # Let the automation run the step before the caller switches anything off.
+        deadline = loop.time() + COMMAND_TIMEOUT
+        await asyncio.sleep(0.2)
+        while loop.time() < deadline:
+            st = self.hass.states.get(auto)
+            if st is None or not st.attributes.get("current"):
+                break
+            await asyncio.sleep(0.2)
+        return auto

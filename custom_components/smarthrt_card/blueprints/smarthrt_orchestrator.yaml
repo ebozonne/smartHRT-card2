@@ -1,0 +1,188 @@
+# Managed by the SmartHRT Card integration: installed in
+# /config/blueprints/automation/smarthrt_card/ and replaced on update.
+# To customize it, copy it under another name.
+blueprint:
+  name: SmartHRT orchestrator (presence modes)
+  description: >-
+    Switches SmartHRT instances on and off from a mode selector (e.g. work / home /
+    away): each mode lists the SmartHRT instances it uses, every other instance of
+    the list is switched off. A mode that is not listed (e.g. away) switches them all
+    off. SmartHRT on/off also enables/disables each room heating automation.
+    On a mode change, instances switched off can stop their heaters at once, and
+    instances switched on can heat at once if the change happens between their
+    target hour and their heating stop hour. Hours stay in the SmartHRT cards.
+  domain: automation
+  source_url: https://github.com/ebozonne/smartHRT-card2/blob/main/custom_components/smarthrt_card/blueprints/smarthrt_orchestrator.yaml
+  author: ebozonne
+  homeassistant:
+    min_version: "2024.10.0"
+  input:
+    mode_entity:
+      name: Mode selector
+      description: input_select or select whose options are the modes (e.g. 🏢 WORK, 🏠 HOME, ✈️ AWAY).
+      selector:
+        entity:
+          domain: [input_select, select]
+    mode_1:
+      name: Mode 1
+      input:
+        mode_1_name:
+          name: Option of the mode selector
+          default: ""
+          selector:
+            text: {}
+        mode_1_smarthrt:
+          name: SmartHRT instances on in this mode (their "Smart heating mode" switch)
+          default: []
+          selector:
+            entity:
+              integration: smarthrt
+              domain: switch
+              multiple: true
+    mode_2:
+      name: Mode 2
+      input:
+        mode_2_name:
+          name: Option of the mode selector
+          default: ""
+          selector:
+            text: {}
+        mode_2_smarthrt:
+          name: SmartHRT instances on in this mode (their "Smart heating mode" switch)
+          default: []
+          selector:
+            entity:
+              integration: smarthrt
+              domain: switch
+              multiple: true
+    mode_3:
+      name: Mode 3 (optional)
+      collapsed: true
+      input:
+        mode_3_name:
+          name: Option of the mode selector
+          default: ""
+          selector:
+            text: {}
+        mode_3_smarthrt:
+          name: SmartHRT instances on in this mode (their "Smart heating mode" switch)
+          default: []
+          selector:
+            entity:
+              integration: smarthrt
+              domain: switch
+              multiple: true
+    mode_4:
+      name: Mode 4 (optional)
+      collapsed: true
+      input:
+        mode_4_name:
+          name: Option of the mode selector
+          default: ""
+          selector:
+            text: {}
+        mode_4_smarthrt:
+          name: SmartHRT instances on in this mode (their "Smart heating mode" switch)
+          default: []
+          selector:
+            entity:
+              integration: smarthrt
+              domain: switch
+              multiple: true
+    behaviour:
+      name: On a mode change
+      input:
+        stop_on_leave:
+          name: Stop the heaters of the instances switched off
+          description: >-
+            Their heating automation stops the heaters before being disabled
+            (otherwise a heater left on stays on).
+          default: true
+          selector:
+            boolean: {}
+        resume_on_arrival:
+          name: Heat at once with the instances switched on, during their day
+          description: >-
+            Only between the target hour and the heating stop hour of each instance,
+            and only if its heating automation allows heating (e.g. season switch).
+          default: true
+          selector:
+            boolean: {}
+
+mode: queued
+max: 5
+
+triggers:
+  - trigger: state
+    entity_id: !input mode_entity
+    id: mode
+  - trigger: homeassistant
+    event: start
+    id: start
+
+variables:
+  mode_entity: !input mode_entity
+  names:
+    - !input mode_1_name
+    - !input mode_2_name
+    - !input mode_3_name
+    - !input mode_4_name
+  lists:
+    - !input mode_1_smarthrt
+    - !input mode_2_smarthrt
+    - !input mode_3_smarthrt
+    - !input mode_4_smarthrt
+  stop_on_leave: !input stop_on_leave
+  resume_on_arrival: !input resume_on_arrival
+  current: "{{ states(mode_entity) }}"
+  all_switches: >-
+    {% set ns = namespace(l=[]) %}
+    {% for l in lists %}{% set ns.l = ns.l + ((l if l is list else [l]) | reject('in', ['', none]) | list) %}{% endfor %}
+    {{ ns.l | unique | list }}
+  on_switches: >-
+    {% set ns = namespace(l=[]) %}
+    {% for i in range(names | count) %}
+      {% if names[i] not in ['', none] and names[i] == current %}
+        {% set l = lists[i] %}
+        {% set ns.l = ns.l + ((l if l is list else [l]) | reject('in', ['', none]) | list) %}
+      {% endif %}
+    {% endfor %}
+    {{ ns.l | unique | list }}
+  off_switches: "{{ all_switches | reject('in', on_switches) | list }}"
+  # Captured before switching: only real changes stop / heat.
+  leaving: "{{ off_switches | select('is_state', 'on') | list }}"
+  arriving: "{{ on_switches | reject('is_state', 'on') | list }}"
+  changed_mode: >-
+    {{ trigger.id == 'mode' and trigger.from_state is not none
+       and trigger.from_state.state not in ['unknown', 'unavailable'] }}
+
+conditions:
+  - "{{ current not in ['unknown', 'unavailable'] }}"
+
+actions:
+  - if: "{{ changed_mode and stop_on_leave and leaving | count > 0 }}"
+    then:
+      - action: smarthrt_card.heating_now
+        continue_on_error: true
+        data:
+          target_entity: "{{ leaving }}"
+          action: stop
+  - if: "{{ off_switches | count > 0 }}"
+    then:
+      - action: switch.turn_off
+        continue_on_error: true
+        target:
+          entity_id: "{{ off_switches }}"
+  - if: "{{ on_switches | count > 0 }}"
+    then:
+      - action: switch.turn_on
+        continue_on_error: true
+        target:
+          entity_id: "{{ on_switches }}"
+  - if: "{{ changed_mode and resume_on_arrival and arriving | count > 0 }}"
+    then:
+      - action: smarthrt_card.heating_now
+        continue_on_error: true
+        data:
+          target_entity: "{{ arriving }}"
+          action: resume

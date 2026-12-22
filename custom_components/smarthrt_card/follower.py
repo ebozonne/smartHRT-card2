@@ -7,7 +7,12 @@ Re-evaluation happens:
 - when the chosen next_alarm sensor changes (e.g. the alarm for tomorrow is edited);
 - one minute after the target hour is reached, i.e. after each recovery cycle: the
   phone has then published its following alarm (e.g. Monday's alarm on Sunday);
-- when the follower is enabled, the source changes, or Home Assistant has started.
+- when the follower is enabled or disabled, the source changes, or Home Assistant has started.
+
+Default hour: any change of the target hour not written by the follower (the user on
+the card, a script...) is remembered as the *default* (manual) target hour. When the
+link is switched off, or no usable alarm exists today/tomorrow (no alarm, phone sensor
+unavailable, alarm later in the week), the target hour goes back to that default.
 
 Writes go through the public ``time.set_value`` service of SmartHRT, so SmartHRT keeps
 full control of its own recalculation and triggers.
@@ -17,12 +22,12 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Callable
-from datetime import datetime
+from datetime import datetime, time
 import logging
 from typing import Any
 
 from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
-from homeassistant.core import CALLBACK_TYPE, Event, EventStateChangedData, HomeAssistant, callback
+from homeassistant.core import CALLBACK_TYPE, Context, Event, EventStateChangedData, HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_track_point_in_time, async_track_state_change_event
 from homeassistant.helpers.start import async_at_started
@@ -52,13 +57,17 @@ class AlarmFollower:
         enabled: bool,
         source: str | None,
         persist: Callable[[AlarmFollower], None],
+        default_time: str | None = None,
     ) -> None:
         self.hass = hass
         self.smarthrt_entry_id = smarthrt_entry_id
         self.name = name
         self.enabled = enabled
         self.source: str | None = source
-        self._persist = persist  # saves enabled/source in the config entry options
+        # Default (manual) target hour "HH:MM:SS", restored when no alarm applies.
+        self.default_time: str | None = default_time
+        self._write_context_id: str | None = None  # context of our own writes
+        self._persist = persist  # saves enabled/source/default in the config entry options
         self.status: dict[str, Any] = {}
         self._lock = asyncio.Lock()
         self._started = False
@@ -100,6 +109,9 @@ class AlarmFollower:
 
     async def _async_on_started(self, _hass: HomeAssistant) -> None:
         self._started = True
+        if self.default_time is None and not self.enabled:
+            # Link off: the current target hour is the manual one.
+            self._seed_default()
         target = self.target_entity_id
         if target is None:
             _LOGGER.warning("%s: SmartHRT target hour entity not found", self.name)
@@ -121,11 +133,22 @@ class AlarmFollower:
 
     # ── Settings (from entities) ─────────────────────────────────────────
     async def async_set_enabled(self, enabled: bool) -> None:
+        if enabled and not self.enabled and self.default_time is None:
+            self._seed_default()  # before the alarm overwrites the manual hour
         self.enabled = enabled
         self._persist(self)
         self._notify()
-        if enabled and self._started:
-            await self.async_evaluate("enabled")
+        if self._started:
+            await self.async_evaluate("enabled" if enabled else "disabled")
+
+    @callback
+    def _seed_default(self) -> None:
+        target_id = self.target_entity_id
+        state = self.hass.states.get(target_id) if target_id else None
+        value = parse_time(state.state if state else None)
+        if value is not None:
+            self.default_time = value.strftime("%H:%M:%S")
+            self._persist(self)
 
     async def async_set_source(self, source: str | None) -> None:
         self.source = None if source in (None, "", SOURCE_NONE) else source
@@ -151,8 +174,23 @@ class AlarmFollower:
         await self.async_evaluate("alarm_changed")
 
     @callback
-    def _on_target_changed(self, _event: Event[EventStateChangedData]) -> None:
+    def _on_target_changed(self, event: Event[EventStateChangedData]) -> None:
         self._schedule_after_target()
+        old, new = event.data["old_state"], event.data["new_state"]
+        if (
+            new is None
+            or old is None
+            or old.state in (STATE_UNKNOWN, STATE_UNAVAILABLE)  # restore at startup
+            or new.context.id == self._write_context_id  # our own write
+        ):
+            return
+        value = parse_time(new.state)
+        if value is None:
+            return
+        self.default_time = value.strftime("%H:%M:%S")
+        self._persist(self)
+        self._notify()
+        _LOGGER.debug("%s: default target hour set to %s", self.name, self.default_time)
 
     @callback
     def _schedule_after_target(self) -> None:
@@ -191,21 +229,37 @@ class AlarmFollower:
 
     async def _evaluate_locked(self) -> tuple[str, str | None, str | None]:
         if not self.enabled:
-            return "disabled", None, None
+            return await self._apply_default("disabled", None)
         if not self.source:
-            return "no_source", None, None
+            return await self._apply_default("no_source", None)
         alarm_state = self.hass.states.get(self.source)
         if alarm_state is None or alarm_state.state in (STATE_UNKNOWN, STATE_UNAVAILABLE):
-            return "alarm_unavailable", None, None
+            return await self._apply_default("alarm_unavailable", None)
         alarm_raw = alarm_state.state
         if is_calendar_reminder(alarm_state.attributes.get("Package")):
+            # The real alarm may hide behind the reminder: keep the last value.
             return "kept_calendar_reminder", None, alarm_raw
         alarm_dt = dt_util.parse_datetime(alarm_raw)
         if alarm_dt is None:
             return "alarm_invalid", None, alarm_raw
         new_time = compute_target_time(alarm_dt, dt_util.now())
         if new_time is None:
-            return "kept_no_alarm_today_or_tomorrow", None, alarm_raw
+            return await self._apply_default("no_alarm_today_or_tomorrow", alarm_raw)
+        return await self._write_target(new_time, "applied", alarm_raw)
+
+    async def _apply_default(
+        self, reason: str, alarm_raw: str | None
+    ) -> tuple[str, str | None, str | None]:
+        """No usable alarm: back to the default (manual) target hour, if known."""
+        default = parse_time(self.default_time)
+        if default is None:
+            return f"{reason}_kept", None, alarm_raw
+        return await self._write_target(default, f"{reason}_default", alarm_raw)
+
+    async def _write_target(
+        self, new_time: time, result: str, alarm_raw: str | None
+    ) -> tuple[str, str | None, str | None]:
+        """Write ``new_time`` through time.set_value, unless a recovery is running."""
         machine_id = self.machine_entity_id
         machine = self.hass.states.get(machine_id) if machine_id else None
         if machine and machine.state in SMARTHRT_BUSY_STATES:
@@ -216,12 +270,15 @@ class AlarmFollower:
         current = self.hass.states.get(target_id)
         new_str = new_time.strftime("%H:%M:%S")
         if current and parse_time(current.state) == new_time:
-            return "unchanged", None, alarm_raw
+            return f"{result}_unchanged", None, alarm_raw
+        context = Context()
+        self._write_context_id = context.id
         await self.hass.services.async_call(
-            "time", "set_value", {"entity_id": target_id, "time": new_str}, blocking=True
+            "time", "set_value", {"entity_id": target_id, "time": new_str},
+            blocking=True, context=context,
         )
         _LOGGER.info(
-            "%s: target hour %s -> %s (alarm %s from %s)",
-            self.name, current.state if current else None, new_str, alarm_raw, self.source,
+            "%s: target hour %s -> %s (%s, alarm %s from %s)",
+            self.name, current.state if current else None, new_str, result, alarm_raw, self.source,
         )
-        return "applied", new_str, alarm_raw
+        return result, new_str, alarm_raw
