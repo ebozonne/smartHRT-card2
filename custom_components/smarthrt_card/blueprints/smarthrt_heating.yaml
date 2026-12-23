@@ -7,7 +7,7 @@ blueprint:
     Drives the heaters of a room from SmartHRT: optional preheat before the heating
     stop hour (clean night learning of RCth), stop at the heating stop hour, BOOST
     when SmartHRT starts the recovery, NORMAL heating at the target hour, optional
-    stop a few minutes after the target hour. Heating starts only when SmartHRT
+    stop a few minutes after the target hour, optional window contacts. Heating starts only when SmartHRT
     smart heating is on (and the optional main heating switch allows it); stops
     always apply while the automation is on. SmartHRT on/off (card switch) also
     enables/disables this automation. The smarthrt_card.heating_now action (stop /
@@ -102,6 +102,22 @@ blueprint:
       default: "on"
       selector:
         text: {}
+    window_sensors:
+      name: Window contacts (optional)
+      description: >-
+        Window open longer than the delay: the heaters stop, nothing heats and learning
+        is paused for the current cycle. When it closes, heating resumes if the room
+        should be heated at that time.
+      default: []
+      selector:
+        entity:
+          multiple: true
+          domain: binary_sensor
+    window_delay:
+      name: Delay before an open window stops the heating
+      default: 5
+      selector:
+        number: {min: 1, max: 60, step: 1, unit_of_measurement: min, mode: box}
     smarthrt:
       name: SmartHRT entities (filled in by the card)
       collapsed: true
@@ -127,7 +143,8 @@ blueprint:
           selector:
             entity: {integration: smarthrt, domain: switch}
 
-mode: queued
+# parallel: the stop delay after the target hour must not hold back a window or a command
+mode: parallel
 max: 10
 
 trigger_variables:
@@ -157,6 +174,16 @@ triggers:
     event_data:
       smart_switch: !input smart_switch
     id: command
+  - trigger: state
+    entity_id: !input window_sensors
+    to: "on"
+    for: {minutes: !input window_delay}
+    id: window_open
+  - trigger: state
+    entity_id: !input window_sensors
+    from: "on"
+    to: "off"
+    id: window_closed
 
 variables:
   heater_input: !input heater
@@ -176,18 +203,66 @@ variables:
   main_switch_state: !input main_switch_state
   smart_switch: !input smart_switch
   adaptive_switch: !input adaptive_switch
+  stop_sensor: !input stop_sensor
+  target_sensor: !input target_sensor
+  state_sensor: !input state_sensor
+  preheat_minutes: !input preheat_minutes
+  window_sensors: !input window_sensors
+  window_delay: !input window_delay
+  # A window open for less than the delay does not count (2 s of timer tolerance).
+  window_open: >-
+    {% set ns = namespace(open=false) %}
+    {% for w in ([window_sensors] if window_sensors is string else window_sensors) %}
+      {% if is_state(w, 'on') and (now() - states[w].last_changed).total_seconds() >= window_delay * 60 - 2 %}
+        {% set ns.open = true %}
+      {% endif %}
+    {% endfor %}
+    {{ ns.open }}
+  # Window closed after a long opening: should the room be heated now? Recovery running,
+  # recovery finished before the target hour, or heated part of the day (hours compared
+  # on the clock, across midnight).
+  window_resume: >-
+    {% set ns = namespace(resume=false) %}
+    {% if trigger.id == 'window_closed' and not window_open
+          and (trigger.to_state.last_changed - trigger.from_state.last_changed).total_seconds() >= window_delay * 60 - 2 %}
+      {% set state = states(state_sensor) %}
+      {% set target = states(target_sensor) | as_datetime(none) %}
+      {% set stop = states(stop_sensor) | as_datetime(none) %}
+      {% if state == 'heating_process' %}
+        {% set ns.resume = true %}
+      {% elif state == 'heating_on' and target is not none and stop is not none %}
+        {% set t = (target | as_local).hour * 60 + (target | as_local).minute %}
+        {% set s = (stop | as_local).hour * 60 + (stop | as_local).minute %}
+        {% set n = now().hour * 60 + now().minute %}
+        {% set since = (n - t) % 1440 %}
+        {% set ns.resume = since >= (s - t) % 1440
+             or not stop_after_target or since < stop_after_target_minutes
+             or (preheat and is_state(adaptive_switch, 'on') and (s - n) % 1440 <= preheat_minutes) %}
+      {% endif %}
+    {% endif %}
+    {{ ns.resume }}
   heating_allowed: >-
-    {{ is_state(smart_switch, 'on')
+    {{ is_state(smart_switch, 'on') and not window_open
        and (main_switch in ['', none] or is_state(main_switch, main_switch_state)) }}
   command: >-
     {{ trigger.event.data.action if trigger.id == 'command' else '' }}
   heat: >-
     {{ heating_allowed and (
-         trigger.id in ['recovery', 'target'] or command == 'heat'
+         trigger.id in ['recovery', 'target'] or command == 'heat' or window_resume
          or (trigger.id == 'preheat' and preheat and is_state(adaptive_switch, 'on'))) }}
-  boost: "{{ trigger.id == 'recovery' }}"
+  boost: "{{ trigger.id == 'recovery' or (window_resume and is_state(state_sensor, 'heating_process')) }}"
+  # The night decay (RCth) or the recovery (RPth) is measured with a window open.
+  pause_learning: >-
+    {{ (trigger.id == 'window_open'
+        and states(state_sensor) in ['detecting_lag', 'monitoring', 'recovery', 'heating_process'])
+       or (trigger.id == 'stop_night' and window_open) }}
 
 actions:
+  - if: "{{ pause_learning }}"
+    then:
+      - action: smarthrt_card.pause_learning
+        continue_on_error: true
+        data: {target_entity: "{{ smart_switch }}"}
   - if: "{{ heat }}"
     then:
       - repeat:
@@ -217,7 +292,7 @@ actions:
                           target: {entity_id: "{{ repeat.item }}"}
                           data: {preset_mode: "{{ preset }}"}
   # Stops always apply (even with SmartHRT off): disable this automation to stop it.
-  - if: "{{ trigger.id == 'stop_night' or command == 'stop' or (trigger.id == 'target' and stop_after_target) }}"
+  - if: "{{ trigger.id in ['stop_night', 'window_open'] or command == 'stop' or (trigger.id == 'target' and stop_after_target) }}"
     then:
       - if: "{{ trigger.id == 'target' }}"
         then:

@@ -115,6 +115,8 @@ const SMARTHRT_EN_FALLBACK = {
   editor_auto_stop_after_target: 'Stop after the target hour',
   editor_auto_stop_after_target_minutes: 'Delay after the target hour',
   editor_auto_main_switch: 'Main heating switch (optional, e.g. season)',
+  editor_auto_window_sensors: 'Window contacts (optional)',
+  editor_auto_window_delay: 'Open longer than',
   editor_auto_main_switch_state: 'State that allows heating',
   editor_auto_create: 'Create the automation',
   editor_auto_update: 'Update the automation',
@@ -129,6 +131,7 @@ const SMARTHRT_EN_FALLBACK = {
   editor_auto_no_blueprint: 'Blueprint not found: update the SmartHRT Card integration, then restart Home Assistant.',
   editor_auto_error: 'Error:',
   help_auto_heater: 'Switch: on/off. Pilot wire: normal, boost (recovery) and stop options. Thermostat: heat mode on/off (optional presets). Several heaters: +.',
+  help_auto_window_sensors: 'Window left open: the heaters stop and learning is paused for the current cycle. Heating resumes when it closes, if the room should be heated.',
   help_auto_preheat: 'Needed for learning: the room is in steady state at the stop hour, so SmartHRT measures a clean night temperature decay (RCth).',
   help_auto_stop_after_target: 'Room inertia keeps the temperature for a while: choose the time you need (shower, breakfast…).',
   // Upgrade info shown when the card runs without the smarthrt_card integration
@@ -1655,7 +1658,7 @@ const smarthrtAutoMode = (value) => {
 };
 const SMARTHRT_AUTO_DEFAULTS = { preheat: true, preheat_minutes: 30, stop_after_target: true, stop_after_target_minutes: 5,
   heat_option: 'comfort', boost_option: 'comfort', off_option: 'frost_protection', normal_preset: '', boost_preset: '',
-  main_switch_state: 'on' };
+  main_switch_state: 'on', window_delay: 5 };
 
 class SmartHRTAutoPanel extends HTMLElement {
   set hass(hass) { this._hass = hass; this._render(); }
@@ -1781,6 +1784,8 @@ class SmartHRTAutoPanel extends HTMLElement {
       const o = /^(input_)?select\./.test(d.main_switch) ? list(d.main_switch, 'options') : [];
       schema.push({ name: 'main_switch_state', selector: pick(o) });
     }
+    schema.push({ name: 'window_sensors', selector: { entity: { multiple: true, filter: { domain: 'binary_sensor', device_class: ['window', 'door', 'opening', 'garage_door'] } } } });
+    if (d.window_sensors?.length) schema.push({ name: 'window_delay', selector: num(1, 60, 1) });
     return schema;
   }
 
@@ -1896,6 +1901,8 @@ class SmartHRTAutoPanel extends HTMLElement {
     if (heaters.some((e) => e.startsWith('select.'))) Object.assign(input, { heat_option: d.heat_option, boost_option: d.boost_option, off_option: d.off_option });
     if (heaters.some((e) => e.startsWith('climate.'))) Object.assign(input, { normal_preset: d.normal_preset || '', boost_preset: d.boost_preset || '' });
     if (d.main_switch) Object.assign(input, { main_switch: d.main_switch, main_switch_state: d.main_switch_state });
+    const windows = [].concat(d.window_sensors || []).filter(Boolean);
+    if (windows.length) Object.assign(input, { window_sensors: windows, window_delay: d.window_delay });
     const existing = this._autoState();
     const autoId = existing?.attributes?.id || smarthrtAutoId(this._hass, this._dev);
     const devEntry = this._hass.devices?.[this._dev];

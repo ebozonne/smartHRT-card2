@@ -37,10 +37,12 @@ from .const import (
     FRONTEND_MODULE,
     FRONTEND_URL,
     OPT_AUTOMATIONS,
+    OPT_LEARNING_PAUSED,
     OPT_LINKS,
     SERVICE_HEATING_NOW,
     SERVICE_LINK_ALARM,
     SERVICE_LINK_AUTOMATION,
+    SERVICE_PAUSE_LEARNING,
     SMARTHRT_DOMAIN,
     SMARTHRT_UID_TARGET_HOUR,
 )
@@ -63,6 +65,7 @@ HEATING_NOW_SCHEMA = vol.Schema({
     vol.Required(ATTR_TARGET_ENTITY): cv.entity_ids,
     vol.Required(ATTR_ACTION): vol.In(COMMAND_ACTIONS),
 })
+PAUSE_LEARNING_SCHEMA = vol.Schema({vol.Required(ATTR_TARGET_ENTITY): cv.entity_ids})
 
 
 async def _async_register_frontend(hass: HomeAssistant) -> None:
@@ -197,7 +200,17 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartHRTCardConfigEntry)
             entry, options={**entry.options, OPT_AUTOMATIONS: dict(automations)}
         )
 
-    room_links = RoomLinks(hass, entry.options.get(OPT_AUTOMATIONS, {}), persist_automations)
+    @callback
+    def persist_paused(paused: list[str]) -> None:
+        hass.config_entries.async_update_entry(
+            entry, options={**entry.options, OPT_LEARNING_PAUSED: paused}
+        )
+
+    room_links = RoomLinks(
+        hass,
+        entry.options.get(OPT_AUTOMATIONS, {}), persist_automations,
+        entry.options.get(OPT_LEARNING_PAUSED, []), persist_paused,
+    )
     hass.data[f"{DOMAIN}_room_links"] = room_links
     room_links.async_start()
     entry.async_on_unload(room_links.async_stop)
@@ -220,6 +233,19 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartHRTCardConfigEntry)
             except ValueError as err:
                 raise ServiceValidationError(str(err)) from err
 
+    async def pause_learning(call: ServiceCall) -> None:
+        """Adaptive mode off for the current cycle only (e.g. window left open)."""
+        links = hass.data[f"{DOMAIN}_room_links"]
+        for target in call.data[ATTR_TARGET_ENTITY]:
+            try:
+                await links.async_pause_learning(target)
+            except ValueError as err:
+                raise ServiceValidationError(str(err)) from err
+
+    if not hass.services.has_service(DOMAIN, SERVICE_PAUSE_LEARNING):
+        hass.services.async_register(
+            DOMAIN, SERVICE_PAUSE_LEARNING, pause_learning, schema=PAUSE_LEARNING_SCHEMA
+        )
     if not hass.services.has_service(DOMAIN, SERVICE_LINK_AUTOMATION):
         hass.services.async_register(
             DOMAIN, SERVICE_LINK_AUTOMATION, link_automation, schema=LINK_AUTOMATION_SCHEMA
@@ -239,6 +265,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     hass.services.async_remove(DOMAIN, SERVICE_LINK_ALARM)
     hass.services.async_remove(DOMAIN, SERVICE_LINK_AUTOMATION)
     hass.services.async_remove(DOMAIN, SERVICE_HEATING_NOW)
+    hass.services.async_remove(DOMAIN, SERVICE_PAUSE_LEARNING)
 
 
 async def async_remove_config_entry_device(

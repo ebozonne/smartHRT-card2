@@ -11,6 +11,7 @@ SMARTHRT_DOMAIN = "smarthrt"
 SMARTHRT_UID_TARGET_HOUR = "target_hour"  # time.<p>_heure_cible / _target_hour
 SMARTHRT_UID_MACHINE_STATE = "state"  # sensor.<p>_etat_machine / _machine_state
 SMARTHRT_UID_STOP_HOUR = "recoverycalc_hour"  # time.<p>_heure_coupure_chauffage
+SMARTHRT_UID_ADAPTIVE_SWITCH = "adaptive_mode"  # switch.<p>_mode_adaptatif
 SMARTHRT_UID_SMART_SWITCH = "smartheating_mode"  # switch.<p>_mode_chauffage_intelligent
 
 # Machine states during which the target hour must not be changed
@@ -36,6 +37,9 @@ BLUEPRINT_PATH = "smarthrt_card/smarthrt_heating.yaml"
 EVENT_COMMAND = "smarthrt_card_command"
 SERVICE_LINK_AUTOMATION = "link_automation"
 SERVICE_HEATING_NOW = "heating_now"
+# Learning paused until the end of the current cycle: [<smarthrt entry_id>, ...]
+OPT_LEARNING_PAUSED = "learning_paused"
+SERVICE_PAUSE_LEARNING = "pause_learning"
 ATTR_AUTOMATION = "automation"
 ATTR_ACTION = "action"
 # resume = heat only between the target hour and the stop hour (day-time arrival)

@@ -69,6 +69,16 @@
           "description": "stop (couper), heat (chauffer) ou resume (chauffer seulement entre l'heure cible et l'heure de coupure)."
         }
       }
+    },
+    "pause_learning": {
+      "name": "Suspendre l'apprentissage",
+      "description": "Coupe le mode adaptatif jusqu'à la fin du cycle en cours (fenêtre restée ouverte, radiateur éteint à la main…), puis le rallume. Sans effet s'il est déjà coupé.",
+      "fields": {
+        "target_entity": {
+          "name": "Entités SmartHRT",
+          "description": "Une entité de chaque instance SmartHRT."
+        }
+      }
     }
   },
   "issues": {

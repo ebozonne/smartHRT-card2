@@ -114,7 +114,7 @@ How the target hour is updated:
 
 * when the phone's next alarm changes;
 * one minute after each target hour, i.e. after each recovery cycle: an alarm set days in advance is picked up the day before;
-* only an alarm for **today or tomorrow** is used; otherwise the last target hour is kept;
+* only an alarm for **today or tomorrow** is used; without one, or when the link is off, the target hour returns to your **default hour** (the last one you set by hand), e.g. 07:30 on days without an alarm;
 * nothing changes while a recovery is running.
 
 ## 🔥 Heating automation
@@ -138,14 +138,26 @@ What the automation does (also the pattern to follow for your own automation):
 - STOP (off) always apply while the automation is on
 - SmartHRT OFF (card or anything else) also disables the room automation (blueprint or your own): nothing heats nor stops
 - TIME offset can be set in the card (default N = 30 min, M = 5 min)
+- WINDOW (option) open for more than 5 min: off, no heating, learning paused until the end of the cycle
 ```
 
 * **PREHEAT** is for learning: the room starts the night in steady state, so SmartHRT learns RCth from a clean temperature decay.
 * **STOP after the target hour**: the room inertia keeps the temperature for a while. Turn it off if a heating schedule takes over during the day.
+* **Window contacts** (optional): choose one or more contacts and the delay (default 5 min) on the automation screen. When the window closes, heating resumes if the room should be heated at that time. A shorter opening changes nothing.
+* **Warnings** (expert mode): the automation button blinks red if SmartHRT is on and the room automation is off, orange in the opposite case. The automation screen warns when the preheat is longer than the heated period.
+* **Several rooms, presence modes** (work / home / away): the second blueprint, `smarthrt_orchestrator.yaml`, switches the SmartHRT instances on and off with your mode selector.
 * Only RECOVERY follows a SmartHRT state; the other steps follow the hours you set on the card.
-* `smarthrt_card.heating_now` (`stop` / `heat`) applies a step at once, e.g. from a presence mode. Contract, event and a template for your own automation: [docs/heating-automation.md](docs/heating-automation.md).
+* `smarthrt_card.heating_now` (`stop` / `heat` / `resume`) applies a step at once, e.g. from a presence mode. Contract, event and a template for your own automation: [docs/heating-automation.md](docs/heating-automation.md).
 
 ## 📝 Changelog
+
+**2.2.0 (beta)**:
+
+* ⚠️ **Behavior change**: SmartHRT OFF now also disables the room automation (blueprint, or your own set in `automation:`), whatever switched it off. Nothing heats **nor stops** any more: heaters that are on stay on. Turn them off yourself, or call `smarthrt_card.heating_now` with `stop` first. SmartHRT ON enables the automation again.
+* 🪟 Window contacts, optional: heating stopped and learning paused when a window stays open. Existing automation: thermostat button, choose the contacts, **Update the automation**.
+* 🏠 Orchestrator blueprint for presence modes; services `heating_now`, `pause_learning` and `link_automation`.
+* ⏰ Default target hour on days without an alarm. Link created before this version: set the target hour once by hand to define it.
+* Warnings: room automation out of step with SmartHRT, preheat longer than the heated period.
 
 **2.1.0**: 🔥 heating automation created from the card (blueprint included); the card designates the SmartHRT instance by `prefix:` again, so a recreated device is found again; ⏰ alarm source: any timestamp sensor (Sleep as Android first), calendar reminders ignored.
 

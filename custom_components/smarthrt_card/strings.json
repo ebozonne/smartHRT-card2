@@ -69,6 +69,16 @@
           "description": "stop, heat, or resume (heat only between the target hour and the heating stop hour)."
         }
       }
+    },
+    "pause_learning": {
+      "name": "Pause learning",
+      "description": "Switches the adaptive mode off until the end of the current cycle (e.g. window left open, heater switched off by hand), then back on. Does nothing if it is already off.",
+      "fields": {
+        "target_entity": {
+          "name": "SmartHRT entities",
+          "description": "One entity of each SmartHRT instance."
+        }
+      }
     }
   },
   "issues": {

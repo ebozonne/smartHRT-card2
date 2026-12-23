@@ -11,6 +11,9 @@ Contract (see docs/heating-automation.md):
 - `heating_now` asks the room automation to apply a step at once (stop or heat) by
   firing the `smarthrt_card_command` event; the bundled blueprint handles it, custom
   automations may listen to it.
+- `pause_learning` switches the adaptive mode off for the current cycle only (e.g. window
+  left open at night): it comes back on when SmartHRT enters `heating_on`, once the
+  skewed RCth / RPth of that cycle are computed. Nothing is done if it was already off.
 """
 
 from __future__ import annotations
@@ -31,6 +34,8 @@ from .const import (
     BLUEPRINT_PATH,
     EVENT_COMMAND,
     SMARTHRT_DOMAIN,
+    SMARTHRT_UID_ADAPTIVE_SWITCH,
+    SMARTHRT_UID_MACHINE_STATE,
     SMARTHRT_UID_SMART_SWITCH,
     SMARTHRT_UID_STOP_HOUR,
     SMARTHRT_UID_TARGET_HOUR,
@@ -41,6 +46,9 @@ _LOGGER = logging.getLogger(__name__)
 # Wait for the automation to finish a command before returning (callers may disable it next).
 COMMAND_TIMEOUT = 10.0
 
+# SmartHRT state at the end of a cycle: RCth and RPth are already computed.
+CYCLE_END_STATE = "heating_on"
+
 
 class RoomLinks:
     """Keeps each SmartHRT instance and its heating automation on/off together."""
@@ -50,17 +58,27 @@ class RoomLinks:
         hass: HomeAssistant,
         explicit: dict[str, str],
         persist: Callable[[dict[str, str]], None],
+        paused: list[str],
+        persist_paused: Callable[[list[str]], None],
     ) -> None:
         self.hass = hass
         self.explicit = dict(explicit)  # SmartHRT entry_id -> automation entity_id (card option)
         self._persist = persist
+        self.paused = set(paused)  # SmartHRT entry_ids whose adaptive mode we switched off
+        self._persist_paused = persist_paused
         self._unsubs: list[CALLBACK_TYPE] = []
         self._unsub_switches: CALLBACK_TYPE | None = None
+        self._unsub_learning: CALLBACK_TYPE | None = None
 
     # ── Resolution ───────────────────────────────────────────────────────
     def smart_switch(self, smarthrt_entry_id: str) -> str | None:
         return er.async_get(self.hass).async_get_entity_id(
             "switch", SMARTHRT_DOMAIN, f"{smarthrt_entry_id}_{SMARTHRT_UID_SMART_SWITCH}"
+        )
+
+    def _entity(self, domain: str, smarthrt_entry_id: str, suffix: str) -> str | None:
+        return er.async_get(self.hass).async_get_entity_id(
+            domain, SMARTHRT_DOMAIN, f"{smarthrt_entry_id}_{suffix}"
         )
 
     def automation(self, smarthrt_entry_id: str) -> str | None:
@@ -117,6 +135,12 @@ class RoomLinks:
 
     async def _async_on_started(self, _hass: HomeAssistant) -> None:
         self._track_switches()
+        self._track_learning()
+        for sid in list(self.paused):  # cycle ended while Home Assistant was stopped
+            state_id = self._entity("sensor", sid, SMARTHRT_UID_MACHINE_STATE)
+            state = self.hass.states.get(state_id) if state_id else None
+            if state is not None and state.state == CYCLE_END_STATE:
+                await self._async_restore_learning(sid)
 
     @callback
     def _track_switches(self) -> None:
@@ -133,11 +157,76 @@ class RoomLinks:
 
     @callback
     def async_stop(self) -> None:
-        for unsub in (*self._unsubs, self._unsub_switches):
+        for unsub in (*self._unsubs, self._unsub_switches, self._unsub_learning):
             if unsub:
                 unsub()
         self._unsubs.clear()
         self._unsub_switches = None
+        self._unsub_learning = None
+
+    # ── Learning pause ───────────────────────────────────────────────────
+    @callback
+    def _track_learning(self) -> None:
+        if self._unsub_learning:
+            self._unsub_learning()
+        entities = [
+            eid for sid in self.paused
+            for eid in (
+                self._entity("sensor", sid, SMARTHRT_UID_MACHINE_STATE),
+                self._entity("switch", sid, SMARTHRT_UID_ADAPTIVE_SWITCH),
+            ) if eid
+        ]
+        self._unsub_learning = (
+            async_track_state_change_event(self.hass, entities, self._on_learning)
+            if entities else None
+        )
+
+    async def _on_learning(self, event: Event[EventStateChangedData]) -> None:
+        old, new = event.data["old_state"], event.data["new_state"]
+        if new is None or (old is not None and old.state == new.state):
+            return
+        sid = self.entry_of(new.entity_id)
+        if sid not in self.paused:
+            return
+        if new.entity_id.startswith("switch."):
+            if new.state == STATE_ON:  # switched back on by the user: their choice wins
+                self._set_paused(sid, False)
+        elif new.state == CYCLE_END_STATE:
+            await self._async_restore_learning(sid)
+
+    @callback
+    def _set_paused(self, sid: str, paused: bool) -> None:
+        if paused:
+            self.paused.add(sid)
+        else:
+            self.paused.discard(sid)
+        self._persist_paused(sorted(self.paused))
+        self._track_learning()
+
+    async def _async_restore_learning(self, sid: str) -> None:
+        self._set_paused(sid, False)
+        switch = self._entity("switch", sid, SMARTHRT_UID_ADAPTIVE_SWITCH)
+        if switch is None:
+            return
+        await self.hass.services.async_call(
+            "switch", "turn_on", {"entity_id": switch}, blocking=True
+        )
+        _LOGGER.info("%s: learning resumed (cycle over)", switch)
+
+    async def async_pause_learning(self, target_entity: str) -> None:
+        """Adaptive mode off until the end of the current cycle (no-op when already off)."""
+        sid = self.entry_of(target_entity)
+        if sid is None:
+            raise ValueError(f"{target_entity} is not a SmartHRT entity")
+        switch = self._entity("switch", sid, SMARTHRT_UID_ADAPTIVE_SWITCH)
+        state = self.hass.states.get(switch) if switch else None
+        if state is None or state.state != STATE_ON:
+            return
+        await self.hass.services.async_call(
+            "switch", "turn_off", {"entity_id": switch}, blocking=True
+        )
+        self._set_paused(sid, True)
+        _LOGGER.info("%s: learning paused until the end of the cycle", switch)
 
     # ── Sync ─────────────────────────────────────────────────────────────
     async def _on_switch(self, event: Event[EventStateChangedData]) -> None:
