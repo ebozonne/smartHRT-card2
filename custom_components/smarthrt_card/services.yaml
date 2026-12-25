@@ -34,7 +34,16 @@ heating_now:
             - stop
             - heat
             - resume
+            - start_night
 pause_learning:
+  fields:
+    target_entity:
+      required: true
+      selector:
+        entity:
+          integration: smarthrt
+          multiple: true
+cycle_days:
   fields:
     target_entity:
       required: true

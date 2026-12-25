@@ -35,15 +35,18 @@ OPT_AUTOMATIONS = "automations"
 BLUEPRINT_PATH = "smarthrt_card/smarthrt_heating.yaml"
 # Event asking the room automation to apply a step now: {smart_switch, automation, action}.
 EVENT_COMMAND = "smarthrt_card_command"
+# Fired for each SmartHRT instance, on or off, just after its heating stop hour.
+EVENT_NIGHT = "smarthrt_card_night"
 SERVICE_LINK_AUTOMATION = "link_automation"
 SERVICE_HEATING_NOW = "heating_now"
+SERVICE_CYCLE_DAYS = "cycle_days"
 # Learning paused until the end of the current cycle: [<smarthrt entry_id>, ...]
 OPT_LEARNING_PAUSED = "learning_paused"
 SERVICE_PAUSE_LEARNING = "pause_learning"
 ATTR_AUTOMATION = "automation"
 ATTR_ACTION = "action"
 # resume = heat only between the target hour and the stop hour (day-time arrival)
-COMMAND_ACTIONS = ("stop", "heat", "resume")
+COMMAND_ACTIONS = ("stop", "heat", "resume", "start_night")
 
 # Service called by the card's ⏰ button.
 SERVICE_LINK_ALARM = "link_alarm"

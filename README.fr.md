@@ -145,9 +145,9 @@ Ce que fait l'automation (c'est aussi le schéma à suivre pour votre propre aut
 * L'**ARRÊT après l'heure cible** : l'inertie de la pièce maintient la température un moment. À désactiver si un calendrier de chauffage prend le relais la journée.
 * **Contacts de fenêtre** (facultatif) : choisissez un ou plusieurs contacts et le délai (5 min par défaut) dans l'écran d'automatisation. À la fermeture, le chauffage reprend si la pièce doit être chauffée à ce moment-là. Une ouverture plus courte ne change rien.
 * **Avertissements** (mode expert) : le bouton d'automatisation clignote en rouge si SmartHRT est allumé et l'automatisation de la pièce coupée, il est orange dans le cas inverse. L'écran d'automatisation prévient quand la préchauffe dépasse la période chauffée.
-* **Plusieurs pièces, modes de présence** (travail / maison / absent) : le second blueprint, `smarthrt_orchestrator.yaml`, allume et coupe les instances SmartHRT selon votre sélecteur de mode.
+* **Plusieurs pièces, modes de présence** (travail / maison / absent) : le second blueprint, `smarthrt_orchestrator.yaml`, allume et coupe les instances SmartHRT selon votre sélecteur de mode. Avec les jours habituels de chaque mode et une date de retour (facultatifs), chaque instance se demande à sa coupure si le jour de sa prochaine heure cible a besoin d'elle : le dimanche soir prépare le lundi.
 * Seule la RELANCE suit un état SmartHRT ; les autres étapes suivent les heures réglées sur la carte.
-* `smarthrt_card.heating_now` (`stop` / `heat` / `resume`) applique une étape tout de suite, par exemple depuis un mode de présence. Contrat, événement et modèle pour votre propre automation : [docs/heating-automation.md](docs/heating-automation.md) (en anglais).
+* `smarthrt_card.heating_now` (`stop` / `heat` / `resume` / `start_night`) applique une étape tout de suite, par exemple depuis un mode de présence. Contrat, événement et modèle pour votre propre automation : [docs/heating-automation.md](docs/heating-automation.md) (en anglais).
 
 ## 📝 Changelog
 
@@ -155,6 +155,7 @@ Ce que fait l'automation (c'est aussi le schéma à suivre pour votre propre aut
 
 * ⚠️ **Changement de comportement** : SmartHRT OFF désactive désormais aussi l'automatisation de la pièce (blueprint, ou la vôtre indiquée dans `automation:`), quelle que soit l'origine de la coupure. Plus rien ne chauffe **ni ne coupe** : un radiateur allumé reste allumé. Éteignez-le vous-même, ou appelez d'abord `smarthrt_card.heating_now` avec `stop`. SmartHRT ON réactive l'automatisation.
 * 🪟 Contacts de fenêtre, en option : chauffage coupé et apprentissage suspendu quand une fenêtre reste ouverte. Automatisation existante : bouton thermostat, choisissez les contacts, **Mettre à jour l'automation**.
+* 🐛 Bêta 2 : une instance allumée par l'orchestrateur après son heure de coupure (changement de mode à minuit) n'avait pas de relance le lendemain matin. Elle démarre désormais son cycle de nuit dès l'allumage. Nouvelles options, semaine type et date de retour : les instances du jour suivant prennent le relais à leur coupure. À régler dans votre automatisation d'orchestration.
 * 🏠 Blueprint orchestrateur pour les modes de présence ; services `heating_now`, `pause_learning` et `link_automation`.
 * ⏰ Heure cible par défaut les jours sans réveil. Lien créé avant cette version : réglez une fois l'heure cible à la main pour la définir.
 * Avertissements : automatisation de la pièce désaccordée de SmartHRT, préchauffe plus longue que la période chauffée.

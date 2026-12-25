@@ -23,7 +23,13 @@ from homeassistant.components.frontend import add_extra_js_url, remove_extra_js_
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
-from homeassistant.core import HomeAssistant, ServiceCall, callback
+from homeassistant.core import (
+    HomeAssistant,
+    ServiceCall,
+    ServiceResponse,
+    SupportsResponse,
+    callback,
+)
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv, entity_registry as er
 from homeassistant.helpers import device_registry as dr
@@ -39,6 +45,7 @@ from .const import (
     OPT_AUTOMATIONS,
     OPT_LEARNING_PAUSED,
     OPT_LINKS,
+    SERVICE_CYCLE_DAYS,
     SERVICE_HEATING_NOW,
     SERVICE_LINK_ALARM,
     SERVICE_LINK_AUTOMATION,
@@ -66,6 +73,7 @@ HEATING_NOW_SCHEMA = vol.Schema({
     vol.Required(ATTR_ACTION): vol.In(COMMAND_ACTIONS),
 })
 PAUSE_LEARNING_SCHEMA = vol.Schema({vol.Required(ATTR_TARGET_ENTITY): cv.entity_ids})
+CYCLE_DAYS_SCHEMA = vol.Schema({vol.Required(ATTR_TARGET_ENTITY): cv.entity_ids})
 
 
 async def _async_register_frontend(hass: HomeAssistant) -> None:
@@ -242,6 +250,19 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartHRTCardConfigEntry)
             except ValueError as err:
                 raise ServiceValidationError(str(err)) from err
 
+    async def cycle_days(call: ServiceCall) -> ServiceResponse:
+        """Day each instance is working for: next target day at night, else today."""
+        links = hass.data[f"{DOMAIN}_room_links"]
+        return {"days": {
+            target: links.cycle_day(sid) for target in call.data[ATTR_TARGET_ENTITY]
+            if (sid := links.entry_of(target))
+        }}
+
+    if not hass.services.has_service(DOMAIN, SERVICE_CYCLE_DAYS):
+        hass.services.async_register(
+            DOMAIN, SERVICE_CYCLE_DAYS, cycle_days, schema=CYCLE_DAYS_SCHEMA,
+            supports_response=SupportsResponse.ONLY,
+        )
     if not hass.services.has_service(DOMAIN, SERVICE_PAUSE_LEARNING):
         hass.services.async_register(
             DOMAIN, SERVICE_PAUSE_LEARNING, pause_learning, schema=PAUSE_LEARNING_SCHEMA
@@ -266,6 +287,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     hass.services.async_remove(DOMAIN, SERVICE_LINK_AUTOMATION)
     hass.services.async_remove(DOMAIN, SERVICE_HEATING_NOW)
     hass.services.async_remove(DOMAIN, SERVICE_PAUSE_LEARNING)
+    hass.services.async_remove(DOMAIN, SERVICE_CYCLE_DAYS)
 
 
 async def async_remove_config_entry_device(

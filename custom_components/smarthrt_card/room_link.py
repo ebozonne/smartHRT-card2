@@ -11,6 +11,11 @@ Contract (see docs/heating-automation.md):
 - `heating_now` asks the room automation to apply a step at once (stop or heat) by
   firing the `smarthrt_card_command` event; the bundled blueprint handles it, custom
   automations may listen to it.
+- `heating_now: start_night` starts a new SmartHRT night cycle for an instance switched on
+  after its stop hour: SmartHRT enters the night only at the stop hour and only if it is
+  on at that time, otherwise it would schedule no recovery.
+- `cycle_days` and the `smarthrt_card_night` event (30 s after each stop hour) let the
+  orchestrator ask, per instance, whether the day of its next target hour needs it.
 - `pause_learning` switches the adaptive mode off for the current cycle only (e.g. window
   left open at night): it comes back on when SmartHRT enters `heating_on`, once the
   skewed RCth / RPth of that cycle are computed. Nothing is done if it was already off.
@@ -20,19 +25,24 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Callable
+from datetime import timedelta
 import logging
 
 from homeassistant.components.automation import automations_with_blueprint
 from homeassistant.const import STATE_OFF, STATE_ON
 from homeassistant.core import CALLBACK_TYPE, Event, EventStateChangedData, HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
-from homeassistant.helpers.event import async_track_state_change_event
+from homeassistant.helpers.event import (
+    async_track_state_change_event,
+    async_track_time_change,
+)
 from homeassistant.helpers.start import async_at_started
 from homeassistant.util import dt as dt_util
 
 from .const import (
     BLUEPRINT_PATH,
     EVENT_COMMAND,
+    EVENT_NIGHT,
     SMARTHRT_DOMAIN,
     SMARTHRT_UID_ADAPTIVE_SWITCH,
     SMARTHRT_UID_MACHINE_STATE,
@@ -45,6 +55,9 @@ _LOGGER = logging.getLogger(__name__)
 
 # Wait for the automation to finish a command before returning (callers may disable it next).
 COMMAND_TIMEOUT = 10.0
+
+# Seconds after the stop hour: the room automation has stopped its heaters.
+NIGHT_EVENT_SECOND = 30
 
 # SmartHRT state at the end of a cycle: RCth and RPth are already computed.
 CYCLE_END_STATE = "heating_on"
@@ -68,6 +81,7 @@ class RoomLinks:
         self._persist_paused = persist_paused
         self._unsubs: list[CALLBACK_TYPE] = []
         self._unsub_switches: CALLBACK_TYPE | None = None
+        self._unsub_stops: list[CALLBACK_TYPE] = []
         self._unsub_learning: CALLBACK_TYPE | None = None
 
     # ── Resolution ───────────────────────────────────────────────────────
@@ -121,6 +135,22 @@ class RoomLinks:
         now = dt_util.now().strftime("%H:%M:%S")
         return start <= now < end if start <= end else (now >= start or now < end)
 
+    def in_night(self, smarthrt_entry_id: str) -> bool:
+        """Now between the stop hour and the target hour (False if an hour is unknown)."""
+        hours = (SMARTHRT_UID_TARGET_HOUR, SMARTHRT_UID_STOP_HOUR)
+        if any(self._time_of(smarthrt_entry_id, uid) is None for uid in hours):
+            return False
+        return not self.in_day(smarthrt_entry_id)
+
+    def cycle_day(self, smarthrt_entry_id: str) -> str:
+        """Day (YYYY-MM-DD) of the next target hour at night, else today."""
+        now = dt_util.now()
+        if self.in_night(smarthrt_entry_id):
+            target = self._time_of(smarthrt_entry_id, SMARTHRT_UID_TARGET_HOUR)
+            if target <= now.strftime("%H:%M:%S"):
+                now += timedelta(days=1)
+        return now.strftime("%Y-%m-%d")
+
     def entry_of(self, entity_id: str) -> str | None:
         """SmartHRT config entry of any SmartHRT entity."""
         reg = er.async_get(self.hass).async_get(entity_id)
@@ -135,6 +165,7 @@ class RoomLinks:
 
     async def _async_on_started(self, _hass: HomeAssistant) -> None:
         self._track_switches()
+        self._track_stops()
         self._track_learning()
         for sid in list(self.paused):  # cycle ended while Home Assistant was stopped
             state_id = self._entity("sensor", sid, SMARTHRT_UID_MACHINE_STATE)
@@ -156,11 +187,40 @@ class RoomLinks:
         )
 
     @callback
+    def _track_stops(self, _event: Event[EventStateChangedData] | None = None) -> None:
+        """Fire the night event after each stop hour, on or off; follows changed hours."""
+        for unsub in self._unsub_stops:
+            unsub()
+        self._unsub_stops.clear()
+        entities = []
+        for entry in self.hass.config_entries.async_entries(SMARTHRT_DOMAIN):
+            sid = entry.entry_id
+            if eid := self._entity("time", sid, SMARTHRT_UID_STOP_HOUR):
+                entities.append(eid)
+            stop, switch = self._time_of(sid, SMARTHRT_UID_STOP_HOUR), self.smart_switch(sid)
+            if stop is None or switch is None:
+                continue
+
+            @callback
+            def fire(_now, switch: str = switch) -> None:
+                self.hass.bus.async_fire(EVENT_NIGHT, {"smart_switch": switch})
+
+            self._unsub_stops.append(async_track_time_change(
+                self.hass, fire,
+                hour=int(stop[:2]), minute=int(stop[3:5]), second=NIGHT_EVENT_SECOND,
+            ))
+        if entities:
+            self._unsub_stops.append(
+                async_track_state_change_event(self.hass, entities, self._track_stops)
+            )
+
+    @callback
     def async_stop(self) -> None:
-        for unsub in (*self._unsubs, self._unsub_switches, self._unsub_learning):
+        for unsub in (*self._unsubs, *self._unsub_stops, self._unsub_switches, self._unsub_learning):
             if unsub:
                 unsub()
         self._unsubs.clear()
+        self._unsub_stops.clear()
         self._unsub_switches = None
         self._unsub_learning = None
 
@@ -267,11 +327,26 @@ class RoomLinks:
             self.explicit[sid] = automation
         self._persist(self.explicit)
 
+    async def _async_start_night(self, sid: str, target_entity: str) -> None:
+        """New night cycle whatever the state left by the last time the instance was on."""
+        if not self.in_night(sid):
+            _LOGGER.debug("%s: outside stop hour - target hour, start_night ignored", target_entity)
+            return
+        # Upstream handlers are crossed (SmartHRT 3.2.0): stop_heating is the one that starts
+        # the night (detecting_lag); start_heating_cycle goes back to heating_on.
+        await self.hass.services.async_call(
+            SMARTHRT_DOMAIN, "stop_heating", {"entry_id": sid}, blocking=True
+        )
+        _LOGGER.info("%s: switched on after the stop hour, night cycle started", target_entity)
+
     async def async_command(self, target_entity: str, action: str) -> str | None:
-        """Ask the room automation to stop / heat / resume now; returns the automation or None."""
+        """Ask the room automation to stop / heat / resume now, or start the SmartHRT night."""
         sid = self.entry_of(target_entity)
         if sid is None:
             raise ValueError(f"{target_entity} is not a SmartHRT entity")
+        if action == "start_night":
+            await self._async_start_night(sid, target_entity)
+            return None
         if action == "resume":
             if not self.in_day(sid):
                 _LOGGER.debug("%s: outside target hour - stop hour, resume ignored", target_entity)

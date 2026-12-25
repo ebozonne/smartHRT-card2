@@ -66,7 +66,17 @@
         },
         "action": {
           "name": "Action",
-          "description": "stop, heat, or resume (heat only between the target hour and the heating stop hour)."
+          "description": "stop, heat, resume (heat only between the target hour and the heating stop hour) or start_night (new SmartHRT night cycle, only between the stop hour and the target hour)."
+        }
+      }
+    },
+    "cycle_days": {
+      "name": "Cycle days",
+      "description": "Returns, for each SmartHRT instance, the day it is working for: the day of its next target hour between the stop hour and the target hour, else today.",
+      "fields": {
+        "target_entity": {
+          "name": "SmartHRT entities",
+          "description": "One entity of each SmartHRT instance."
         }
       }
     },

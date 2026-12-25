@@ -40,7 +40,7 @@ Stores only on change. Called by the card; useful in YAML for a room without a c
 | Field | Required | Value |
 |-------|----------|-------|
 | `target_entity` | yes | one or more entities of SmartHRT instances |
-| `action` | yes | `stop`, `heat`, or `resume` (= `heat` only between the target hour and the heating stop hour of the instance, else nothing) |
+| `action` | yes | `stop`, `heat`, `resume` (= `heat` only between the target hour and the heating stop hour of the instance, else nothing), or `start_night` (only between the stop hour and the target hour: starts a new SmartHRT night cycle; no event, no heater involved) |
 
 Fires the event below if the room automation exists and is **on** (if the smart switch was just switched on, waits up to 3 s for the sync to enable it), then waits (10 s max) until the automation has no run in progress, so a caller can switch SmartHRT off right after:
 
@@ -62,6 +62,10 @@ Fires the event below if the room automation exists and is **on** (if the smart 
 
 Switches the adaptive mode off for the current cycle, so that a disturbed night (window left open) does not skew RCth or RPth. The integration switches it back on when SmartHRT enters `heating_on`, or at startup if the cycle ended meanwhile. Nothing happens if the adaptive mode was already off; switching it on by hand cancels the pause. Paused instances are stored in the integration options (`learning_paused`).
 
+### `smarthrt_card.cycle_days`
+
+Returns `{"days": {<target_entity>: "YYYY-MM-DD"}}`: the day each SmartHRT instance works for, i.e. the day of its next target hour between its stop hour and its target hour, else today. Response only.
+
 ## Event `smarthrt_card_command`
 
 ```yaml
@@ -73,6 +77,10 @@ data:
 ```
 
 The event is fired for every command; each automation filters on `smart_switch` (or `automation`).
+
+## Event `smarthrt_card_night`
+
+Fired 30 s after the heating stop hour of each SmartHRT instance, on or off. Data: `smart_switch`.
 
 ## Bundled blueprint
 
@@ -99,9 +107,24 @@ File: `custom_components/smarthrt_card/blueprints/smarthrt_heating.yaml`, copied
 File: `blueprints/smarthrt_orchestrator.yaml`, installed next to the heating blueprint. One automation for the house:
 
 - input: a mode selector (`input_select` / `select`), up to 4 modes, each = an option name + the smart switches of the SmartHRT instances on in that mode;
-- every switch listed in any mode and not in the current mode is switched off; a mode not listed (e.g. away) switches them all off;
-- on a real mode change (not at startup): `heating_now: stop` for the instances switched off (option), then `heating_now: resume` for the instances switched on (option);
-- at startup: switches aligned only, nothing stopped nor heated.
+- optional: the usual days of each mode (typical week) and a return date (`input_datetime` date or `date` entity: first day that follows the typical week again).
+
+**One rule**: an instance is on if the day it works for needs it.
+
+- That day (`cycle_days`) is the day of its next target hour between its stop hour and its target hour, else today.
+- Mode of a day: the current mode before the return date, then the typical week. Without a return date or usual days: the current mode. A mode not listed (e.g. away) uses no instance.
+
+The rule is asked:
+
+| Trigger | For | Then |
+|---------|-----|------|
+| `smarthrt_card_night` event: 30 s after the stop hour of an instance, whatever the hour | that instance, only if the mode of its next day differs from the current one (an instance switched off by hand stays off) | switched on or off, `start_night` |
+| mode or return date changed | all | `heating_now: stop` for those switched off (option), `start_night` and `heating_now: resume` (option) for those switched on |
+| Home Assistant start | all | switched on or off, `start_night`; no heater stopped nor heated |
+
+Example, typical week work / home, Sunday: the kitchen instance (work, stop 22:00) is switched on at 22:00:30 and prepares Monday; the day zone instance (home, stop 23:00) keeps heating until 23:00, then is switched off. The mode itself may change later, at midnight: nothing is left to switch.
+
+Why `start_night`: SmartHRT enters the night at the stop hour only if it is on at that time. An instance switched on later keeps its old state and schedules no recovery.
 
 It replaces a hand-written router (lists of heaters and automations): the integration does the rest (automation sync, room heaters through each room automation).
 
@@ -165,9 +188,9 @@ Rules to keep:
 
 | File | Role |
 |------|------|
-| `room_link.py` | `RoomLinks`: resolution, switch tracking, `async_link`, `async_command`, `async_pause_learning` and its restore |
-| `__init__.py` | services `link_automation`, `heating_now`, `pause_learning`; persistence of `automations` and `learning_paused` |
+| `room_link.py` | `RoomLinks`: resolution, switch tracking, `async_link`, `async_command`, `async_pause_learning` and its restore, `cycle_day`, `_track_stops` (night event) |
+| `__init__.py` | services `link_automation`, `heating_now`, `pause_learning`, `cycle_days`; persistence of `automations` and `learning_paused` |
 | `const.py` | `OPT_AUTOMATIONS`, `OPT_LEARNING_PAUSED`, `BLUEPRINT_PATH`, `EVENT_COMMAND`, `COMMAND_ACTIONS` |
 | `blueprints/smarthrt_heating.yaml` | bundled blueprint, `command` and window triggers |
-| `blueprints/smarthrt_orchestrator.yaml` | presence modes → SmartHRT on/off, `heating_now` stop / resume |
+| `blueprints/smarthrt_orchestrator.yaml` | presence modes → SmartHRT on/off, typical week and return date, `heating_now` stop / start_night / resume |
 | `frontend/smarthrt-card.js` | `_syncAutomationLink()`, `_linkedAutomation()`, `auto-off` warning |

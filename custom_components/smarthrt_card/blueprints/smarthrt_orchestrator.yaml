@@ -10,7 +10,9 @@ blueprint:
     off. SmartHRT on/off also enables/disables each room heating automation.
     On a mode change, instances switched off can stop their heaters at once, and
     instances switched on can heat at once if the change happens between their
-    target hour and their heating stop hour. Hours stay in the SmartHRT cards.
+    target hour and their heating stop hour. At its stop hour, each instance
+    is kept or switched on only if the day of its next target hour needs it (typical
+    week and return date, optional), so the right recovery is prepared. Hours stay in the SmartHRT cards.
   domain: automation
   source_url: https://github.com/ebozonne/smartHRT-card2/blob/main/custom_components/smarthrt_card/blueprints/smarthrt_orchestrator.yaml
   author: ebozonne
@@ -39,6 +41,20 @@ blueprint:
               integration: smarthrt
               domain: switch
               multiple: true
+        mode_1_days:
+          name: Usual days of this mode (typical week, optional)
+          default: []
+          selector:
+            select:
+              multiple: true
+              options:
+                - {value: mon, label: Monday}
+                - {value: tue, label: Tuesday}
+                - {value: wed, label: Wednesday}
+                - {value: thu, label: Thursday}
+                - {value: fri, label: Friday}
+                - {value: sat, label: Saturday}
+                - {value: sun, label: Sunday}
     mode_2:
       name: Mode 2
       input:
@@ -55,6 +71,20 @@ blueprint:
               integration: smarthrt
               domain: switch
               multiple: true
+        mode_2_days:
+          name: Usual days of this mode (typical week, optional)
+          default: []
+          selector:
+            select:
+              multiple: true
+              options:
+                - {value: mon, label: Monday}
+                - {value: tue, label: Tuesday}
+                - {value: wed, label: Wednesday}
+                - {value: thu, label: Thursday}
+                - {value: fri, label: Friday}
+                - {value: sat, label: Saturday}
+                - {value: sun, label: Sunday}
     mode_3:
       name: Mode 3 (optional)
       collapsed: true
@@ -72,6 +102,20 @@ blueprint:
               integration: smarthrt
               domain: switch
               multiple: true
+        mode_3_days:
+          name: Usual days of this mode (typical week, optional)
+          default: []
+          selector:
+            select:
+              multiple: true
+              options:
+                - {value: mon, label: Monday}
+                - {value: tue, label: Tuesday}
+                - {value: wed, label: Wednesday}
+                - {value: thu, label: Thursday}
+                - {value: fri, label: Friday}
+                - {value: sat, label: Saturday}
+                - {value: sun, label: Sunday}
     mode_4:
       name: Mode 4 (optional)
       collapsed: true
@@ -89,6 +133,31 @@ blueprint:
               integration: smarthrt
               domain: switch
               multiple: true
+        mode_4_days:
+          name: Usual days of this mode (typical week, optional)
+          default: []
+          selector:
+            select:
+              multiple: true
+              options:
+                - {value: mon, label: Monday}
+                - {value: tue, label: Tuesday}
+                - {value: wed, label: Wednesday}
+                - {value: thu, label: Thursday}
+                - {value: fri, label: Friday}
+                - {value: sat, label: Saturday}
+                - {value: sun, label: Sunday}
+    return_date:
+      name: Date of return to the typical week (optional)
+      description: >-
+        input_datetime (date) or date entity: first day that follows the typical week
+        again; until then, the current mode stays. With the usual days of each mode, the
+        instances of the coming day take over at their stop hour, without waiting for
+        the mode to change. Without it, they are switched when the mode changes.
+      default: []
+      selector:
+        entity:
+          domain: [input_datetime, date]
     behaviour:
       name: On a mode change
       input:
@@ -110,18 +179,26 @@ blueprint:
             boolean: {}
 
 mode: queued
-max: 5
+max: 20
 
 triggers:
   - trigger: state
     entity_id: !input mode_entity
     id: mode
+  - trigger: state
+    entity_id: !input return_date
+    id: date
+  # Just after the stop hour of each instance, on or off (fired by the integration)
+  - trigger: event
+    event_type: smarthrt_card_night
+    id: night
   - trigger: homeassistant
     event: start
     id: start
 
 variables:
   mode_entity: !input mode_entity
+  return_date: !input return_date
   names:
     - !input mode_1_name
     - !input mode_2_name
@@ -132,54 +209,93 @@ variables:
     - !input mode_2_smarthrt
     - !input mode_3_smarthrt
     - !input mode_4_smarthrt
+  week:
+    - !input mode_1_days
+    - !input mode_2_days
+    - !input mode_3_days
+    - !input mode_4_days
   stop_on_leave: !input stop_on_leave
   resume_on_arrival: !input resume_on_arrival
-  current: "{{ states(mode_entity) }}"
   all_switches: >-
     {% set ns = namespace(l=[]) %}
     {% for l in lists %}{% set ns.l = ns.l + ((l if l is list else [l]) | reject('in', ['', none]) | list) %}{% endfor %}
     {{ ns.l | unique | list }}
-  on_switches: >-
-    {% set ns = namespace(l=[]) %}
-    {% for i in range(names | count) %}
-      {% if names[i] not in ['', none] and names[i] == current %}
-        {% set l = lists[i] %}
-        {% set ns.l = ns.l + ((l if l is list else [l]) | reject('in', ['', none]) | list) %}
-      {% endif %}
-    {% endfor %}
-    {{ ns.l | unique | list }}
-  off_switches: "{{ all_switches | reject('in', on_switches) | list }}"
-  # Captured before switching: only real changes stop / heat.
-  leaving: "{{ off_switches | select('is_state', 'on') | list }}"
-  arriving: "{{ on_switches | reject('is_state', 'on') | list }}"
-  changed_mode: >-
-    {{ trigger.id == 'mode' and trigger.from_state is not none
+  # A real change of the mode or of the return date (not a startup)
+  changed: >-
+    {{ trigger.id in ['mode', 'date'] and trigger.from_state is not none
        and trigger.from_state.state not in ['unknown', 'unavailable'] }}
 
 conditions:
-  - "{{ current not in ['unknown', 'unavailable'] }}"
+  - "{{ states(mode_entity) not in ['unknown', 'unavailable'] }}"
+  - "{{ trigger.id != 'night' or trigger.event.data.smart_switch in all_switches }}"
 
 actions:
-  - if: "{{ changed_mode and stop_on_leave and leaving | count > 0 }}"
+  # Changing the mode may also set the return date: read both once settled.
+  - if: "{{ trigger.id == 'mode' and return_date not in ['', none, []] }}"
+    then:
+      - delay: {seconds: 2}
+  - action: smarthrt_card.cycle_days
+    data:
+      target_entity: "{{ all_switches }}"
+    response_variable: cycle
+  - variables:
+      current: "{{ states(mode_entity) }}"
+      # One rule: an instance is on if the day it works for needs it. That day is the day
+      # of its next target hour at night, else today. Mode of a day: the current one before
+      # the return date, then the typical week.
+      plan: >-
+        {% set today = now().strftime('%Y-%m-%d') %}
+        {% set back = (states(return_date) if return_date not in ['', none, []] else '')[:10] %}
+        {% set ns = namespace(on=[], off=[]) %}
+        {% for sw in all_switches %}
+          {% set day = cycle.days.get(sw, today) %}
+          {% set m = namespace(mode=current, used=false) %}
+          {% if back is match('[0-9]{4}-') and day > today and day >= back %}
+            {% set wd = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'][strptime(day, '%Y-%m-%d').weekday()] %}
+            {% for i in range(4) if names[i] not in ['', none] and wd in week[i] %}
+              {% if loop.first %}{% set m.mode = names[i] %}{% endif %}
+            {% endfor %}
+          {% endif %}
+          {% for i in range(4) if names[i] not in ['', none] and names[i] == m.mode and sw in lists[i] %}
+            {% set m.used = true %}
+          {% endfor %}
+          {# At a stop hour: only this instance, and only if the mode is about to change,
+             so that an instance switched off by hand stays off. #}
+          {% if trigger.id != 'night' or (sw == trigger.event.data.smart_switch and m.mode != current) %}
+            {% if m.used %}{% set ns.on = ns.on + [sw] %}{% else %}{% set ns.off = ns.off + [sw] %}{% endif %}
+          {% endif %}
+        {% endfor %}
+        {{ {'on': ns.on, 'off': ns.off} }}
+      # Captured before switching: only real changes stop / heat.
+      leaving: "{{ plan.off | select('is_state', 'on') | list }}"
+      arriving: "{{ plan.on | reject('is_state', 'on') | list }}"
+  - if: "{{ changed and stop_on_leave and leaving | count > 0 }}"
     then:
       - action: smarthrt_card.heating_now
         continue_on_error: true
         data:
           target_entity: "{{ leaving }}"
           action: stop
-  - if: "{{ off_switches | count > 0 }}"
+  - if: "{{ leaving | count > 0 }}"
     then:
       - action: switch.turn_off
         continue_on_error: true
         target:
-          entity_id: "{{ off_switches }}"
-  - if: "{{ on_switches | count > 0 }}"
+          entity_id: "{{ leaving }}"
+  - if: "{{ arriving | count > 0 }}"
     then:
       - action: switch.turn_on
         continue_on_error: true
         target:
-          entity_id: "{{ on_switches }}"
-  - if: "{{ changed_mode and resume_on_arrival and arriving | count > 0 }}"
+          entity_id: "{{ arriving }}"
+      # Switched on after its stop hour: SmartHRT missed the start of the night and would
+      # schedule no recovery (nothing happens outside stop hour - target hour).
+      - action: smarthrt_card.heating_now
+        continue_on_error: true
+        data:
+          target_entity: "{{ arriving }}"
+          action: start_night
+  - if: "{{ changed and resume_on_arrival and arriving | count > 0 }}"
     then:
       - action: smarthrt_card.heating_now
         continue_on_error: true

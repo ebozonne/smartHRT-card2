@@ -66,7 +66,17 @@
         },
         "action": {
           "name": "Action",
-          "description": "stop (couper), heat (chauffer) ou resume (chauffer seulement entre l'heure cible et l'heure de coupure)."
+          "description": "stop (couper), heat (chauffer), resume (chauffer seulement entre l'heure cible et l'heure de coupure) ou start_night (nouveau cycle de nuit SmartHRT, seulement entre l'heure de coupure et l'heure cible)."
+        }
+      }
+    },
+    "cycle_days": {
+      "name": "Jours des cycles",
+      "description": "Renvoie, pour chaque instance SmartHRT, le jour pour lequel elle travaille : celui de sa prochaine heure cible entre l'heure de coupure et l'heure cible, sinon aujourd'hui.",
+      "fields": {
+        "target_entity": {
+          "name": "Entités SmartHRT",
+          "description": "Une entité de chaque instance SmartHRT."
         }
       }
     },
