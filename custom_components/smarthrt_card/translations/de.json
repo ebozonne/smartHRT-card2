@@ -11,15 +11,58 @@
       "no_smarthrt": "Keine SmartHRT-Instanz gefunden. Bitte zuerst SmartHRT installieren und einrichten."
     }
   },
+  "config_subentries": {
+    "fixed_recovery": {
+      "entry_type": "Aufheizen mit fester Dauer",
+      "initiate_flow": {
+        "user": "Aufheizen mit fester Dauer hinzufügen",
+        "reconfigure": "Name oder Heizgerät ändern"
+      },
+      "step": {
+        "user": {
+          "title": "Aufheizen mit fester Dauer",
+          "description": "Für ein Heizgerät ohne Temperaturregelung, z. B. einen Warmwasserbereiter: Es heizt für eine feste Dauer bis zur Zielzeit. Kein Lernen, keine Automatisierung.",
+          "data": {
+            "name": "Name",
+            "heater": "Heizgerät",
+            "target_hour": "Zielzeit",
+            "duration": "Heizdauer"
+          },
+          "data_description": {
+            "heater": "Der einzuschaltende Schalter. Fällt er während des Heizens ab, wird er wieder eingeschaltet."
+          }
+        },
+        "reconfigure": {
+          "title": "Aufheizen mit fester Dauer",
+          "data": {
+            "name": "Name",
+            "heater": "Heizgerät"
+          },
+          "data_description": {
+            "heater": "Der einzuschaltende Schalter. Fällt er während des Heizens ab, wird er wieder eingeschaltet."
+          }
+        }
+      },
+      "abort": {
+        "reconfigure_successful": "Aufheizen aktualisiert."
+      }
+    }
+  },
   "device": {
     "alarm_link": {
       "name": "SmartHRT Wecker {room}"
+    },
+    "house": {
+      "name": "SmartHRT Zuhause"
     }
   },
   "entity": {
     "switch": {
       "follow_alarm": {
         "name": "Ziel folgt Wecker"
+      },
+      "house_evening": {
+        "name": "Abend"
       }
     },
     "select": {
@@ -28,6 +71,24 @@
         "state": {
           "none": "Keine"
         }
+      },
+      "house_mode": {
+        "name": "Modus"
+      }
+    },
+    "date": {
+      "house_return_date": {
+        "name": "Rückkehr zur normalen Woche"
+      }
+    },
+    "time": {
+      "fixed_target_hour": {
+        "name": "Zielzeit"
+      }
+    },
+    "number": {
+      "fixed_duration": {
+        "name": "Heizdauer"
       }
     }
   },
@@ -41,12 +102,69 @@
           "description": "Die SmartHRT-Zielzeit-Entität (time) des Raums."
         }
       }
+    },
+    "set_modes": {
+      "name": "Modi festlegen",
+      "description": "Erstellt die Entitäten Modus und Rückkehrdatum des Orchestrators oder ändert die Liste der Modi.",
+      "fields": {
+        "modes": {
+          "name": "Modi",
+          "description": "Namen der Modi, mindestens zwei."
+        },
+        "mode": {
+          "name": "Aktueller Modus",
+          "description": "Name des aktuellen Modus in der neuen Liste (nötig, wenn er umbenannt wird)."
+        },
+        "return_date": {
+          "name": "Rückkehrdatum",
+          "description": "Erster Tag, der wieder der normalen Woche folgt. Nur beim Erstellen verwendet."
+        },
+        "evening": {
+          "name": "Abend",
+          "description": "Eine Entität jeder SmartHRT-Instanz, deren Abschaltung der Schalter Abend auf 23:59 verschiebt."
+        },
+        "evening_enabled": {
+          "name": "Abend aktiviert",
+          "description": "Aus: Die Abend-Taste ist ausgeblendet und ohne Wirkung, die gewählten Instanzen bleiben erhalten."
+        },
+        "away": {
+          "name": "Abwesenheiten",
+          "description": "Modi, die bis zum Rückkehrdatum gelten, der dauerhafte zuerst. Ein Modus, der in der Liste der Modi fehlt, ist deaktiviert."
+        }
+      }
+    },
+    "add_fixed_recovery": {
+      "name": "Aufheizen mit fester Dauer hinzufügen",
+      "description": "Für ein Heizgerät ohne Temperaturregelung, z. B. einen Warmwasserbereiter: Es heizt für eine feste Dauer bis zur Zielzeit. Kein Lernen, keine Automatisierung.",
+      "fields": {
+        "name": {
+          "name": "Name",
+          "description": "Name."
+        },
+        "heater": {
+          "name": "Heizgerät",
+          "description": "Der einzuschaltende Schalter. Fällt er während des Heizens ab, wird er wieder eingeschaltet."
+        },
+        "target_hour": {
+          "name": "Zielzeit",
+          "description": "Zielzeit."
+        },
+        "duration": {
+          "name": "Heizdauer",
+          "description": "Heizdauer."
+        }
+      }
     }
   },
   "issues": {
     "legacy_plugin_installed": {
       "title": "Das alte Dashboard-Plugin SmartHRT Card ist noch installiert",
-      "description": "Die Integration SmartHRT Card stellt die Karte jetzt bereit. Das alte Dashboard-Plugin „SmartHRT Card“ wird nicht mehr benötigt und kann eine veraltete Karte laden.\n\nÖffnen Sie in HACS das Dashboard-Plugin „SmartHRT Card“ (Schaltfläche „Mehr erfahren“), dann ⋮ → Entfernen, und laden Sie die Seite neu. Ihre Dashboards funktionieren unverändert weiter."
+      "description": "Die Integration SmartHRT Card stellt die Karte jetzt bereit. Das alte Dashboard-Plugin „SmartHRT Card“ wird nicht mehr benötigt und kann eine veraltete Karte laden.\n\nÖffnen Sie im Marketplace das Dashboard-Plugin „SmartHRT Card“ (Schaltfläche „Mehr erfahren“), dann ⋮ → Deinstallieren, und laden Sie die Seite neu. Ihre Dashboards funktionieren unverändert weiter."
+    }
+  },
+  "exceptions": {
+    "no_evening": {
+      "message": "Heute Abend keine Abschaltung zu verschieben: SmartHRT-Instanzen in den Einstellungen der Orchestrator-Karte wählen, oder ihre Abschaltzeit ist schon vorbei."
     }
   }
 }

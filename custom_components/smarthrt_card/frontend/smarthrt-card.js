@@ -11,6 +11,7 @@
  * max_temp: 26       # optional, default 26 (display range only)
  * history_days: 10   # optional, expert chart window
  * alarm: true        # optional, ⏰ alarm link button (needs the smarthrt_card integration)
+ * Fixed-duration recovery (water heater...): same card, `prefix` of its switch; the arc is the duration.
  */
 
 // SmartHRT entities by (domain/translation_key) on the SmartHRT device: language
@@ -20,6 +21,7 @@ const SMARTHRT_TK = {
   sensor_temp_int: 'sensor/interior_temp',
   sensor_relay: 'sensor/recovery_start_timestamp',
   sensor_stop: 'sensor/recoverycalc_hour_timestamp',
+  sensor_target: 'sensor/target_hour_timestamp',
   sensor_time_to: 'sensor/time_to_recovery',
   number_setpoint: 'number/setpoint',
   time_stop: 'time/recoverycalc_hour',
@@ -91,6 +93,9 @@ const SMARTHRT_EN_FALLBACK = {
   editor_max_temp: 'Max temperature',
   editor_history_days: 'Expert chart history (days)',
   editor_alarm: 'Alarm link button (⏰)',
+  alert_heaters: 'Heaters to choose',
+  alert_automation_off: 'Heating automation off',
+  alert_open: 'Open the settings of the heating automation',
   title_automation: 'Heating automation',
   title_auto_disabled: 'Heating automation disabled: SmartHRT is on but nothing drives the heaters',
   title_auto_still_on: 'SmartHRT is off but its heating automation is still on: stops still apply. Switch SmartHRT on then off to align',
@@ -138,29 +143,45 @@ const SMARTHRT_EN_FALLBACK = {
   title_info: 'New: alarm link — how to upgrade',
   info_title: 'SmartHRT Card is now an integration',
   info_intro: 'The new version adds the ⏰ alarm link (the target hour follows your phone\'s next alarm). It is installed as an integration that also provides this card.',
-  info_step1: 'Press "Open in HACS" (or HACS → ⋮ → Custom repositories: add https://github.com/ebozonne/smartHRT-card2 with the type "Integration"), then download "SmartHRT Card 2".',
+  info_step1: 'Press "Open in the Marketplace" (or Settings → Marketplace → Add from link: https://github.com/ebozonne/smartHRT-card2, type "Integration"), then install "SmartHRT Card 2".',
   info_step2: 'Restart Home Assistant, then press "Add the integration" (or Settings → Devices & services → Add integration → "SmartHRT Card").',
-  info_step3: 'HACS: remove the old "SmartHRT Card" dashboard plugin, then reload the page. Your dashboards keep working unchanged.',
+  info_step3: 'Marketplace: uninstall the old "SmartHRT Card" dashboard plugin, then reload the page. Your dashboards keep working unchanged.',
   info_dismiss: 'Do not show again',
   info_close: 'Close',
-  info_link_hacs: 'Open in HACS',
+  info_link_hacs: 'Open in the Marketplace',
   info_link_add: 'Add the integration',
   info_link_github: 'Instructions on GitHub',
   // Cleanup info: integration installed, old dashboard plugin still installed
   title_cleanup: 'Old SmartHRT Card plugin still installed',
   cleanup_title: 'Remove the old SmartHRT Card plugin',
   cleanup_intro: 'The SmartHRT Card integration now provides this card. The old "SmartHRT Card" dashboard plugin is still installed: it is no longer needed and may load an outdated card.',
-  cleanup_step1: 'Press "Open the old plugin in HACS", then ⋮ → Remove.',
+  cleanup_step1: 'Press "Open the old plugin in the Marketplace", then ⋮ → Uninstall.',
   cleanup_step2: 'Reload the page. Your dashboards keep working unchanged.',
-  info_link_plugin: 'Open the old plugin in HACS',
+  info_link_plugin: 'Open the old plugin in the Marketplace',
   editor_auto_preset_none: '— heat mode on/off only',
+  // Expert mode: error of each recovery
+  title_perf: 'Error of each recovery',
+  tab_perf: 'Recoveries',
+  perf_early: 'setpoint reached early',
+  perf_short: 'missing at the target hour',
+  perf_target: 'target',
+  perf_early_at: 'early, setpoint reached at {h}',
+  perf_short_at: 'at the target hour',
+  perf_ok: 'setpoint reached on time',
+  perf_band: 'band: less than 15 min or 0.5°',
+  perf_none: 'No complete recovery in the history',
+  // Fixed-duration recovery (water heater...)
+  fixed_waiting: 'Waiting',
+  fixed_fault: 'No answer',
+  fixed_retries: 'Switched on again after a drop',
+  fixed_duration: 'Heating duration',
 };
 
 // My Home Assistant links (standard redirect service): open on the user's own instance.
-const SMARTHRT_LINK_HACS = 'https://my.home-assistant.io/redirect/hacs_repository/?owner=ebozonne&repository=smartHRT-card2&category=integration';
+const SMARTHRT_LINK_HACS = 'https://my.home-assistant.io/redirect/marketplace_repository/?owner=ebozonne&repository=smartHRT-card2&category=integration';
 const SMARTHRT_LINK_ADD = 'https://my.home-assistant.io/redirect/config_flow_start/?domain=smarthrt_card';
 const SMARTHRT_LINK_REPO = 'https://github.com/ebozonne/smartHRT-card2#readme';
-const SMARTHRT_LINK_PLUGIN = 'https://my.home-assistant.io/redirect/hacs_repository/?owner=ebozonne&repository=smartHRT-card&category=plugin';
+const SMARTHRT_LINK_PLUGIN = 'https://my.home-assistant.io/redirect/marketplace_repository/?owner=ebozonne&repository=smartHRT-card&category=plugin';
 const SMARTHRT_CLEANUP_DISMISS_KEY = 'smarthrt-card.cleanup-info-dismissed';
 
 // Every copy of this module records where it was loaded from (before the define
@@ -170,6 +191,31 @@ const SMARTHRT_INTEGRATION_PATH = '/smarthrt_card_static/';
 const smarthrtIsLegacyUrl = (u) => /smarthrt-card\.js/i.test(u) && !u.includes(SMARTHRT_INTEGRATION_PATH);
 let SMARTHRT_LEGACY_RESOURCE = null; // null = unknown yet, then true/false (admin users only)
 let SMARTHRT_LEGACY_CHECK = null;
+
+/**
+ * Error of each recovery, from the history of 4 entities ([{t, v}], chronological).
+ * SmartHRT ends a recovery (heating_process → heating_on) at the setpoint OR at the target
+ * hour, whichever comes first. So a recovery has one error only: minutes early (setpoint
+ * reached before the target hour) or degrees missing at the target hour.
+ */
+function smarthrtRecoveries(states, temps, targets, setpoints) {
+  const at = (series, t) => { let v = null; for (const p of series) { if (p.t > t) break; v = p.v; } return v; };
+  const out = [];
+  states.forEach((s, i) => {
+    if (s.v !== 'heating_on' || states[i - 1]?.v !== 'heating_process') return;
+    // The target sensor moves on to the next day at the very end of the recovery: read it just before
+    const target = Date.parse(at(targets, s.t - 2000));
+    const setpoint = at(setpoints, s.t);
+    const temp = at(temps, s.t + 1000);
+    if (!target || setpoint === null || temp === null) return;
+    const early = Math.round((target - s.t) / 60000);
+    const short = Math.max(0, Math.round((setpoint - temp) * 10) / 10);
+    // Target moved, or recovery interrupted before the setpoint: not an error of SmartHRT
+    if (early < -1 || early > 1440 || (early >= 1 && short > 0.1)) return;
+    out.push({ t: s.t, target, setpoint, early: early >= 1 ? early : 0, short: early >= 1 ? 0 : short });
+  });
+  return out;
+}
 
 /**
  * Is the old smartHRT-card dashboard plugin still installed?
@@ -234,6 +280,17 @@ function tempToColor(temp) {
   return `#${rv.toString(16).padStart(2,'0')}${gv.toString(16).padStart(2,'0')}${bv.toString(16).padStart(2,'0')}`;
 }
 
+/** Fixed-duration recovery (smarthrt_card integration) of a device or of a prefix (switch.<prefix>):
+ *  entities { device, smart, target_hour, duration }, or null. */
+const smarthrtFixed = (hass, { device_id: dev, prefix }) => {
+  const own = Object.values(hass?.entities || {}).filter((e) => e.platform === 'smarthrt_card' && e.translation_key?.startsWith('fixed_'));
+  const main = own.find((e) => e.translation_key === 'fixed_smart' && (dev ? e.device_id === dev : e.entity_id === `switch.${prefix}`));
+  return main ? Object.fromEntries([['device', main.device_id],
+    ...own.filter((e) => e.device_id === main.device_id).map((e) => [e.translation_key.slice(6), e.entity_id])]) : null;
+};
+const SMARTHRT_FIXED_COLOR = '#ff8100';
+const SMARTHRT_FIXED_HOURS = 12; // longest duration, end of the arc
+
 class SmartHRTCard extends HTMLElement {
   constructor() {
     super();
@@ -250,6 +307,9 @@ class SmartHRTCard extends HTMLElement {
     this._activeLang = null;
     this._langApplySeq = 0;
     this._expertData = null; // cached history data
+    this._perfData = null; // error of each recovery (null = loading)
+    this._perfSel = null; // recovery picked on the chart (default: the last one)
+    this._expertView = 'perf'; // expert chart: 'perf' (recoveries) or 'rcth'
     this._svgId = 'shrt' + Math.random().toString(36).slice(2, 9); // unique SVG ids per card
     this._expertLoading = false;
     this._onMouseMove = (e) => this._onDrag(e);
@@ -293,9 +353,18 @@ class SmartHRTCard extends HTMLElement {
   // ── Heating automation (expert mode button + in-card screen) ─────────
   // Card option `automation`: absent = SmartHRT blueprint automation,
   // automation.xxx = the user's own automation, none = no button.
+  /** Climate entity of this instance: what the integration knows of its heaters (attributes `heating`, `automation`). */
+  _climate() {
+    const dev = this._deviceId();
+    return dev && this._hass ? smarthrtClimate(this._hass, dev) : undefined;
+  }
+
+  /** Card option, else the choice stored in the integration. */
+  _automationOption() { return this._config.automation ?? this._climate()?.attributes.automation ?? undefined; }
+
   _autoButtonVisible() {
     if (!this._hass?.services?.smarthrt_card) return false; // the integration provides the blueprint
-    const { mode, entity } = smarthrtAutoMode(this._config.automation);
+    const { mode, entity } = smarthrtAutoMode(this._automationOption());
     if (this._hass.user?.is_admin && this._deviceId()) return true;
     if (mode === 'none') return false;
     if (mode === 'custom') return !!this._hass.states[entity];
@@ -305,7 +374,7 @@ class SmartHRTCard extends HTMLElement {
 
   /** Entity id of the room heating automation (option `automation`, else the blueprint one), or null. */
   _linkedAutomation() {
-    const { mode, entity } = smarthrtAutoMode(this._config.automation);
+    const { mode, entity } = smarthrtAutoMode(this._automationOption());
     if (mode === 'none') return null;
     if (mode === 'custom') return this._hass.states[entity] ? entity : null;
     const dev = this._deviceId();
@@ -314,9 +383,10 @@ class SmartHRTCard extends HTMLElement {
 
   /** Tell the integration which automation is the room's (option `automation`), once per load. */
   async _syncAutomationLink(force = false) {
+    if (this._fixed() || this._config.automation === undefined) return; // no option: the integration decides
     if (!this._hass?.services?.smarthrt_card?.link_automation) return;
-    const { mode, entity } = smarthrtAutoMode(this._config.automation);
-    const key = mode === 'custom' ? entity : '';
+    const { mode, entity } = smarthrtAutoMode(this._automationOption());
+    const key = mode === 'custom' ? entity : mode === 'none' ? 'none' : '';
     if (!force && this._linkSent === key) return;
     const target = this._eid('switch_enabled');
     if (!target || !this._hass.states[target]) return;
@@ -349,7 +419,7 @@ class SmartHRTCard extends HTMLElement {
     const admin = !!this._hass.user?.is_admin;
     if (admin && this._deviceId()) { this._openAutoScreen(this._deviceId()); return; }
     const moreInfo = (eid) => this.dispatchEvent(new CustomEvent('hass-more-info', { detail: { entityId: eid }, bubbles: true, composed: true }));
-    const { mode, entity } = smarthrtAutoMode(this._config.automation);
+    const { mode, entity } = smarthrtAutoMode(this._automationOption());
     if (mode === 'custom') {
       const id = this._hass.states[entity]?.attributes?.id;
       if (admin && id) smarthrtNavigate(`/config/automation/edit/${id}`); else moreInfo(entity);
@@ -389,17 +459,16 @@ class SmartHRTCard extends HTMLElement {
       this._autoPanel.editable = true;
       this._autoPanel.addEventListener('smarthrt-automation-changed', async (ev) => {
         ev.stopPropagation();
-        const { mode, value } = ev.detail;
-        if (mode === 'custom' && !value) return; // wait for the automation choice
-        try {
-          await this._saveCardOptions({ automation: mode === 'smarthrt' ? undefined : value });
+        if (ev.detail.mode === 'custom' && !ev.detail.value) return; // wait for the automation choice
+        try { // stored in the integration by the panel; an option of the card would win: removed
+          if (this._config.automation !== undefined) await this._saveCardOptions({ automation: undefined });
           this._autoPanel.showMessage(`✔ ${smarthrtT('editor_auto_saved')}`);
         } catch (_) {
           this._autoPanel.showMessage(smarthrtT('editor_auto_other_choice'));
         }
       });
     }
-    this._autoPanel.automation = this._config.automation;
+    this._autoPanel.automation = this._automationOption();
     this._autoPanel.room = this._config.name;
     this._autoPanel.hass = this._hass;
     this._autoPanel.deviceId = dev;
@@ -408,16 +477,62 @@ class SmartHRTCard extends HTMLElement {
     this.shadowRoot.addEventListener('smarthrt-close', () => { this._autoScreen = false; });
   }
 
+  /** SmartHRT computes, but nothing heats: said on the front face. */
+  _updateAlert() {
+    const key = { no_automation: 'alert_heaters', no_heater: 'alert_heaters', automation_off: 'alert_automation_off' }[!this._fixed() && this._climate()?.attributes.heating];
+    this._el.alert.hidden = !key;
+    if (key) this._el.alert.textContent = `⚠ ${this._tr(key)}`;
+    this._el.alert.disabled = !this._hass.user?.is_admin;
+  }
+
   _closeAutoScreen() {
     this._autoScreen = false;
     if (this._expertMode) { this._renderExpert(); this._fetchExpertData(); }
     else { this._renderFront(); this._update(); }
   }
 
+  // ── Fixed-duration recovery: same front face, the arc sets the duration ──
+  _fixed() {
+    const ents = this._hass?.entities;
+    if (this._fixedCache?.ents !== ents || this._fixedCache.config !== this._config) {
+      this._fixedCache = { ents, config: this._config, map: smarthrtFixed(this._hass, this._config) };
+    }
+    return this._fixedCache.map;
+  }
+  _fixedState(fixed, key) {
+    const s = this._hass.states, sw = s[fixed.smart];
+    switch (key) {
+      case 'switch_enabled': return sw?.state ?? null;
+      case 'number_setpoint': return String(parseFloat(s[fixed.duration]?.state) / 60); // hours
+      case 'time_target': return s[fixed.target_hour]?.state ?? null;
+      case 'sensor_relay': return sw?.attributes.start ?? null;
+      case 'sensor_stop': return sw?.attributes.target ?? null;
+      default: return null;
+    }
+  }
+  /** What differs from a room: no temperature, drops of the heater instead. */
+  _updateFixed(fixed, hours, isOn) {
+    const a = this._hass.states[fixed.smart]?.attributes || {};
+    const label = a.heating ? this._modeInfo('heating_on').label : this._tr('fixed_waiting');
+    const color = isOn ? (a.heating ? SMARTHRT_FIXED_COLOR : 'var(--secondary-text-color)') : 'rgba(128,128,128,0.45)';
+    this._el.modeIcon.textContent = a.heating ? '●' : '○';
+    this._el.modeLabel.textContent = label;
+    this._el.modeIcon.style.color = this._el.modeLabel.style.color = color;
+    const min = Math.round(hours * 60);
+    this._el.tspVal.textContent = isNaN(min) ? '—' : `${Math.floor(min / 60)}h${min % 60 ? String(min % 60).padStart(2, '0') : ''}`;
+    this._el.tspVal.title = this._tr('fixed_duration');
+    this._el.tspUnit.textContent = '';
+    this._el.curTemp.textContent = a.fault ? `⚠ ${this._tr('fixed_fault')}` : a.retries ? `↻ ${a.retries}` : '';
+    this._el.curTemp.title = a.retries ? this._tr('fixed_retries') : '';
+    if (!isOn) this._el.timeTo.textContent = '';
+    this._drawArc(hours, NaN, isOn, { max: SMARTHRT_FIXED_HOURS, rim: isOn && a.heating ? SMARTHRT_FIXED_COLOR : '#546e7a' });
+  }
+
   // ── SmartHRT instance resolution ─────────────────────────────────────
   /** SmartHRT device id: from the entity prefix (like the entity: of HA cards: a device
    *  recreated with the same name is found again), else from an explicit device_id. */
   _deviceId() {
+    if (this._fixed()) return this._fixed().device;
     if (this._config.device_id) return this._config.device_id;
     const ents = this._hass?.entities;
     if (!ents) return null;
@@ -460,7 +575,8 @@ class SmartHRTCard extends HTMLElement {
     this._hass = hass;
     this._applyLanguageKeys();
     try {
-      if (!this._rendered) { this._render(); this._rendered = true; }
+      if (this._rendered && this._frontFixed !== !!this._fixed()) this._rendered = false; // registry just loaded
+      if (!this._rendered) { this._render(); this._rendered = true; this._update(); }
       else this._update();
       this._syncAutomationLink(); // once per load (no-op when unchanged)
     } catch(e) {
@@ -510,6 +626,11 @@ class SmartHRTCard extends HTMLElement {
 
   /** entity_id for a card key: by device + translation_key, else by translated suffix. */
   _eid(key) {
+    const fixed = this._fixed();
+    if (fixed) {
+      return { switch_enabled: fixed.smart, sensor_state: fixed.smart, number_setpoint: fixed.duration, time_target: fixed.target_hour,
+        sensor_temp_int: this._hass.states[fixed.smart]?.attributes.heater }[key];
+    }
     const tk = SMARTHRT_TK[key];
     const byDevice = tk ? this._devIndex()?.[tk] : null;
     return byDevice || this._eidBySuffix(key);
@@ -529,7 +650,7 @@ class SmartHRTCard extends HTMLElement {
     return `${domain}.${prefix}_${candidates[0]}`;
   }
   _tr(key) { return SMARTHRT_KEYS[key] ?? SMARTHRT_EN_FALLBACK[key]; }
-  _estate(key) { return this._hass?.states[this._eid(key)]?.state ?? null; }
+  _estate(key) { const fixed = this._fixed(); return fixed ? this._fixedState(fixed, key) : this._hass?.states[this._eid(key)]?.state ?? null; }
   _eattr(key, attr) { return this._hass?.states[this._eid(key)]?.attributes?.[attr] ?? null; }
 
   _getHaLang() {
@@ -599,7 +720,10 @@ class SmartHRTCard extends HTMLElement {
       .then((pack) => {
         if (seq !== this._langApplySeq) return;
         SMARTHRT_KEYS = pack;
-        if (this._rendered) this._update();
+        if (!this._rendered) return;
+        // Drawn before its language was loaded: the fixed labels have to be drawn again
+        if (this._frontKeys !== pack && !this._expertMode && !this._el.dialogOverlay.classList.contains('open')) this._render();
+        this._update();
       });
   }
 
@@ -645,9 +769,27 @@ class SmartHRTCard extends HTMLElement {
   }
 
   // ── Expert mode: fetch history and build scatter pairs ───────────────
+  /** History of the entities behind the error of each recovery. */
+  async _fetchRecoveries() {
+    const now = Date.now();
+    const start = new Date(now - this._config.history_days * 86400000).toISOString();
+    const ids = ['sensor_state', 'sensor_temp_int', 'sensor_target', 'number_setpoint'].map((k) => this._eid(k));
+    const raw = await this._hass.callApi('GET', `history/period/${start}?end_time=${encodeURIComponent(new Date(now).toISOString())}`
+      + `&filter_entity_id=${ids.join(',')}&significant_changes_only=0&minimal_response&no_attributes`);
+    const [states, temps, targets, setpoints] = ids.map((id) => (raw.find((s) => s[0]?.entity_id === id) || [])
+      .map((p) => ({ t: Date.parse(p.last_changed || p.last_updated), v: p.state })));
+    const known = (s) => s.filter((p) => p.v !== 'unknown' && p.v !== 'unavailable');
+    const nums = (s) => s.map((p) => ({ t: p.t, v: parseFloat(p.v) })).filter((p) => !isNaN(p.v));
+    return smarthrtRecoveries(states, nums(temps), known(targets), nums(setpoints));
+  }
+
   async _fetchExpertData() {
     this._expertLoading = true;
     this._renderExpert();
+    const shown = () => this._expertMode && !this._autoScreen; // may be closed while loading
+    this._fetchRecoveries()
+      .catch((e) => { console.error('SmartHRT recoveries fetch error:', e); return []; })
+      .then((d) => { this._perfData = d; if (shown()) this._renderExpert(); });
     try {
       const days  = this._config.history_days;
       const now   = Date.now();
@@ -697,7 +839,7 @@ class SmartHRTCard extends HTMLElement {
       this._expertData = [];
     }
     this._expertLoading = false;
-    this._renderExpert();
+    if (shown()) this._renderExpert();
   }
 
   // ── Toggle expert mode ───────────────────────────────────────────────
@@ -708,6 +850,8 @@ class SmartHRTCard extends HTMLElement {
       const card = this.shadowRoot.querySelector('ha-card');
       this._frontHeight = card ? card.getBoundingClientRect().height : null;
       this._expertData = null;
+      this._perfData = null;
+      this._perfSel = null;
       this._renderExpert();
       this._fetchExpertData();
     } else {
@@ -727,6 +871,9 @@ class SmartHRTCard extends HTMLElement {
   // ── Front face render ────────────────────────────────────────────────
   _renderFront() {
     const dark = this._isDark();
+    const fixed = !!this._fixed();
+    this._frontFixed = fixed;
+    this._frontKeys = SMARTHRT_KEYS;
     this.shadowRoot.innerHTML = `
       <style>
         :host { display: block; container-type: inline-size; }
@@ -746,6 +893,8 @@ class SmartHRTCard extends HTMLElement {
         .tsp-value  { font-size: 2em; font-weight: 300; line-height: 1; }
         .tsp-unit   { font-size: 0.45em; color: var(--secondary-text-color); vertical-align: super; }
         .current-temp { font-size: 0.8em; color: var(--secondary-text-color); margin-top: 4px; cursor: pointer; text-decoration: underline dotted; pointer-events: all; }
+        .alert { display: block; width: 100%; margin-top: 6px; padding: 6px 8px; min-height: 32px; border: 1px solid var(--warning-color, #ff9800); border-radius: 8px; background: transparent; color: var(--primary-text-color); font: inherit; font-size: 0.8em; cursor: pointer; }
+        .alert:disabled { cursor: default; } .alert[hidden] { display: none; }
         .switch-toggle { position: absolute; top: 6px; left: 6px; width: 34px; height: 20px; z-index: 10; cursor: pointer; }
         .switch-toggle input { opacity: 0; width: 0; height: 0; position: absolute; }
         .switch-track { position: absolute; inset: 0; border-radius: 20px; background: var(--divider-color); transition: background 0.25s; }
@@ -829,7 +978,7 @@ class SmartHRTCard extends HTMLElement {
           <div class="switch-track"></div>
           <div class="switch-knob"></div>
         </label>
-        <button class="btn-expert${this._expertMode ? ' active' : ''}" id="btn-expert" title="${this._tr('title_expert')}">⚙</button>
+        <button class="btn-expert${this._expertMode ? ' active' : ''}" id="btn-expert" title="${this._tr('title_expert')}"${fixed ? ' hidden' : ''}>⚙</button>
         <button class="btn-info" id="btn-info" title="${this._tr('title_info')}" hidden>i</button>
         <div class="thermo-wrap locked" id="thermo-wrap">
           <svg class="thermo-svg" id="thermo-svg" width="160" height="160" viewBox="0 0 200 200"></svg>
@@ -849,8 +998,8 @@ class SmartHRTCard extends HTMLElement {
           </div>
           <div class="time-to-relay" id="time-to-relay"></div>
         </div>
-        <div class="time-row">
-          <div class="time-block" id="block-stop">
+        <div class="time-row"${fixed ? ' style="grid-template-columns:1fr 1fr"' : ''}>
+          <div class="time-block" id="block-stop"${fixed ? ' style="display:none"' : ''}>
             <div class="time-block-label"><span class="emoji">⏹</span>${SMARTHRT_KEYS.label_stop}</div>
             <div class="time-block-value" id="val-stop">—</div>
           </div>
@@ -863,6 +1012,7 @@ class SmartHRTCard extends HTMLElement {
             <div class="time-block-value" id="val-target">—</div>
           </div>
         </div>
+        <button class="alert" id="alert" title="${this._tr('alert_open')}" hidden></button>
       </div></ha-card>
       <div class="dialog-overlay" id="info-overlay">
         <div class="dialog-box info-box">
@@ -904,6 +1054,7 @@ class SmartHRTCard extends HTMLElement {
       valStop:       this.shadowRoot.getElementById('val-stop'),
       valRelay:      this.shadowRoot.getElementById('val-relay'),
       valTarget:     this.shadowRoot.getElementById('val-target'),
+      alert:         this.shadowRoot.getElementById('alert'),
       timeTo:        this.shadowRoot.getElementById('time-to-relay'),
       switchEl:      this.shadowRoot.getElementById('switch-enabled'),
       blockStop:     this.shadowRoot.getElementById('block-stop'),
@@ -919,6 +1070,57 @@ class SmartHRTCard extends HTMLElement {
     };
     this._el.wrap.style.touchAction = 'auto';
     this._bindEventsFront();
+  }
+
+  // ── Expert chart: error of each recovery ────────────────────────────
+  _duration(min) {
+    const h = Math.floor(min / 60), m = min % 60;
+    return h ? `${h} h${m ? ` ${String(m).padStart(2, '0')}` : ''}` : `${m} min`;
+  }
+
+  /** { last: summary line, chart: svg }. Up: minutes early. Down: degrees missing. */
+  _perfFace(W, H) {
+    const all = this._perfData || [];
+    const lang = this._getHaLang();
+    const unit = this._eattr('number_setpoint', 'unit_of_measurement') || '°C';
+    const hm = (t) => new Intl.DateTimeFormat(lang, { hour: '2-digit', minute: '2-digit', hour12: false }).format(t);
+    const day = (t) => new Intl.DateTimeFormat(lang, { weekday: 'short', day: 'numeric' }).format(t);
+    const deg = (v) => `−${new Intl.NumberFormat(lang).format(v)} ${unit}`;
+    const value = (r) => (r.early ? this._duration(r.early) : r.short ? deg(r.short) : '✔');
+    const comment = (r) => (r.early ? this._tr('perf_early_at').replace('{h}', hm(r.t)) : this._tr(r.short ? 'perf_short_at' : 'perf_ok'));
+    const sel = all.find((r) => r.t === this._perfSel) || all[all.length - 1];
+    const last = sel ? `<small>${day(sel.target)} · ${this._tr('perf_target')} ${hm(sel.target)} · ${new Intl.NumberFormat(lang).format(sel.setpoint)} ${unit}</small>
+      <div><strong>${value(sel)}</strong> <small>${comment(sel)}</small></div>` : '<small>&nbsp;</small><div><strong>—</strong></div>';
+
+    const pad = { t: 16, r: 6, b: 30, l: 42 };
+    const half = (H - pad.t - pad.b) / 2, zero = pad.t + half;
+    const top = (v, steps) => steps.find((s) => s >= v) || Math.ceil(v);
+    const maxE = top(Math.max(0, ...all.map((r) => r.early)), [60, 120, 240, 480, 960]);
+    const maxS = top(Math.max(0, ...all.map((r) => r.short)), [1, 2, 4, 6, 10]);
+    const up = (m) => zero - (m / maxE) * half, down = (c) => zero + (c / maxS) * half;
+    const num = new Intl.NumberFormat(lang);
+    const ticks = [[up(maxE), this._duration(maxE)], [up(maxE / 2), this._duration(maxE / 2)], [zero, '0'],
+      [down(maxS / 2), `−${num.format(maxS / 2)} ${unit}`], [down(maxS), `−${num.format(maxS)} ${unit}`]];
+    let g = `<rect x="${pad.l}" y="${up(15).toFixed(1)}" width="${W - pad.l - pad.r}" height="${(down(0.5) - up(15)).toFixed(1)}" class="ch-band"/>`;
+    for (const [y, label] of ticks) {
+      g += `<line x1="${pad.l}" y1="${y.toFixed(1)}" x2="${W - pad.r}" y2="${y.toFixed(1)}" class="${y === zero ? 'ch-axis' : 'ch-grid'}"/>`
+        + `<text x="${pad.l - 4}" y="${(y + 3).toFixed(1)}" text-anchor="end" font-size="9" class="ch-text">${label}</text>`;
+    }
+    g += `<text x="${pad.l}" y="${pad.t - 5}" font-size="9" font-weight="600" class="ch-title">▲ ${this._tr('perf_early')}</text>`
+      + `<text x="${pad.l}" y="${H - pad.b + 11}" font-size="9" font-weight="600" class="ch-title">▼ ${this._tr('perf_short')}</text>`;
+    const slot = (W - pad.l - pad.r) / Math.max(all.length, 1);
+    const every = Math.ceil(all.length / Math.max(1, Math.floor((W - pad.l - pad.r) / 42))); // readable day labels
+    all.forEach((r, i) => {
+      const x = (pad.l + slot * (i + 0.5)).toFixed(1), y = (r.early ? up(r.early) : down(r.short)).toFixed(1);
+      const op = (0.35 + 0.6 * (i + 1) / all.length).toFixed(2); // older = paler
+      g += `<line x1="${x}" y1="${zero}" x2="${x}" y2="${y}" class="ch-stem"/>`
+        + `<circle cx="${x}" cy="${y}" r="${r === sel ? 5 : 3.5}" class="ch-dot${r === sel ? ' sel' : ''}" opacity="${r === sel ? 1 : op}"/>`;
+      if ((all.length - 1 - i) % every === 0) g += `<text x="${x}" y="${H - 3}" text-anchor="middle" font-size="9" class="ch-text">${day(r.target)}</text>`;
+      // Whole column = touch target
+      g += `<rect x="${(pad.l + slot * i).toFixed(1)}" y="0" width="${slot.toFixed(1)}" height="${H}" class="ch-hit" data-t="${r.t}"><title>${day(r.target)} — ${value(r)} ${comment(r)}</title></rect>`;
+    });
+    if (!all.length) g += `<text x="${W / 2}" y="${zero - 8}" text-anchor="middle" font-size="10" class="ch-text">${this._tr(this._perfData ? 'perf_none' : 'label_loading')}</text>`;
+    return { last, chart: `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${this._tr('title_perf')}">${g}</svg>` };
   }
 
   // ── Expert face render ───────────────────────────────────────────────
@@ -1030,6 +1232,7 @@ class SmartHRTCard extends HTMLElement {
       </svg>`;
 
     const nPts = pairs.length;
+    const perf = this._expertView === 'perf' ? this._perfFace(W, Math.min(175, Math.max(110, (this._frontHeight || 283) - 110))) : null;
 
     // Read adaptive switch state
     const adaptiveOn = this._estate('switch_adaptive') === 'on';
@@ -1076,7 +1279,12 @@ class SmartHRTCard extends HTMLElement {
         .rcth-values { display: flex; gap: 8px; justify-content: center; margin-top: 4px; font-size: 0.7em; color: var(--secondary-text-color); flex-wrap: wrap; }
         .rcth-val { text-align: center; }
         .rcth-val strong { display: block; font-size: 1.25em; font-weight: 400; color: var(--primary-text-color); }
-        .npts { font-size: 0.7em; opacity: 0.55; }
+        .exp-tabs { display: flex; flex-shrink: 0; margin: 0 6px; border: 1px solid var(--divider-color); border-radius: 14px; overflow: hidden; }
+        .exp-tabs button { border: none; background: transparent; color: var(--secondary-text-color); font: inherit; font-size: 0.75em; padding: 6px 9px; cursor: pointer; }
+        .exp-tabs button.on { background: var(--primary-color); color: var(--text-primary-color, white); }
+        .perf-last { line-height: 1.25; margin-bottom: 2px; }
+        .perf-last small { font-size: 0.72em; color: var(--secondary-text-color); }
+        .perf-last strong { font-size: 1.4em; font-weight: 400; }
         /* Chart: HA theme variables only (readable in light and dark themes) */
         .ch-grid  { stroke: var(--divider-color); stroke-width: 1; }
         .ch-axis  { stroke: var(--secondary-text-color); stroke-width: 1; opacity: 0.5; }
@@ -1084,15 +1292,21 @@ class SmartHRTCard extends HTMLElement {
         .ch-title { fill: var(--primary-text-color); }
         .ch-ref   { fill: none; stroke: var(--primary-color); stroke-width: 1.5; stroke-dasharray: 4,3; opacity: 0.8; }
         .ch-dot   { fill: var(--primary-color); stroke: none; }
+        .ch-band  { fill: var(--success-color, #43a047); opacity: 0.16; }
+        .ch-stem  { stroke: var(--primary-color); stroke-width: 2; opacity: 0.45; }
+        .ch-dot.sel { stroke: var(--primary-text-color); stroke-width: 1.5; }
+        .ch-hit   { fill: transparent; cursor: pointer; }
         .ch-dot.last { stroke: var(--card-background-color, var(--ha-card-background, transparent)); stroke-width: 1; }
         .ch-model { fill: none; stroke: var(--primary-color); stroke-width: 2; opacity: 0.95; }
         .rcth-legend { text-align: center; font-size: 0.62em; color: var(--secondary-text-color); opacity: 0.8; margin-top: 2px; }
       </style>
       <ha-card style="${this._frontHeight ? 'height:'+this._frontHeight+'px;box-sizing:border-box;overflow:hidden;' : ''}"><div class="exp-inner" style="${this._frontHeight ? 'height:100%;box-sizing:border-box;display:flex;flex-direction:column;' : ''}">
         <div class="exp-header">
-          <span class="exp-title">${this._displayName()} — RCth</span>
+          <span class="exp-title">${this._displayName()}</span>
+          <div class="exp-tabs">
+            <button data-view="perf" class="${perf ? 'on' : ''}" aria-pressed="${!!perf}" title="${this._tr('title_perf')}">${this._tr('tab_perf')}</button><button data-view="rcth" class="${perf ? '' : 'on'}" aria-pressed="${!perf}">RCth</button>
+          </div>
           <div class="exp-meta">
-            <span class="npts" title="${this._config.history_days}d">${nPts > 0 ? nPts+'pt' : ''}</span>
             ${this._autoButtonVisible() ? (autoOff
               ? `<button class="btn-detail auto-off" id="btn-auto" title="${this._tr('title_auto_disabled')}"><ha-icon icon="mdi:robot-off" style="--mdc-icon-size:20px;"></ha-icon></button>`
               : autoStillOn
@@ -1102,6 +1316,9 @@ class SmartHRTCard extends HTMLElement {
             <button class="btn-expert" id="btn-expert" title="${this._tr('title_back')}">⚙</button>
           </div>
         </div>
+        ${perf ? `<div class="perf-last">${perf.last}</div>
+        <div class="chart-wrap">${perf.chart}</div>
+        <div class="rcth-legend">${this._tr('perf_band')}</div>` : `
         <div class="relax-row">
           <button class="relax-brain" id="btn-adaptive" title="${this._tr('title_adaptive')}">${adaptiveOn ? '🧠' : '🧠'}</button>
           <input class="relax-slider" id="relax-slider" type="range" min="0" max="2" step="0.05"
@@ -1115,10 +1332,18 @@ class SmartHRTCard extends HTMLElement {
           <div class="rcth-val"><strong>${rcthHW.toFixed(2)}</strong>U=60</div>
           ${rcthNow !== null ? `<div class="rcth-val"><strong>${rcthNow.toFixed(2)}</strong>○ ${this._tr('label_current')}</div>` : ''}
         </div>
-        <div class="rcth-legend">● ${this._tr('label_measured')} · ○ ${this._tr('label_model')} · ┄ U=10→60</div>
+        <div class="rcth-legend">● ${this._tr('label_measured')} · ○ ${this._tr('label_model')} · ┄ U=10→60${nPts > 0 ? ` · <span title="${this._config.history_days}d">${nPts} pt</span>` : ''}</div>`}
       </div></ha-card>`;
 
     this.shadowRoot.getElementById('btn-expert').addEventListener('click', () => this._toggleExpert());
+    this.shadowRoot.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => {
+      this._expertView = b.dataset.view;
+      this._renderExpert();
+    }));
+    this.shadowRoot.querySelectorAll('.ch-hit').forEach((r) => r.addEventListener('click', () => {
+      this._perfSel = Number(r.dataset.t);
+      this._renderExpert();
+    }));
     this.shadowRoot.getElementById('btn-auto')?.addEventListener('click', () => this._openAutomation());
     const btnDetail = this.shadowRoot.getElementById('btn-detail');
     if (btnDetail) btnDetail.addEventListener('click', () => {
@@ -1217,6 +1442,7 @@ class SmartHRTCard extends HTMLElement {
     r.getElementById('dialog-cancel').addEventListener('click', () => this._closeDialog());
     r.getElementById('dialog-ok').addEventListener('click',     () => this._confirmDialog());
     r.getElementById('btn-expert').addEventListener('click',    () => this._toggleExpert());
+    this._el.alert.addEventListener('click', () => this._openAutoScreen(this._deviceId()));
     // SmartHRT on/off: the integration enables / disables the room heating automation
     // with it (room_link.py), whatever switches it (card, scripts, voice).
     this._el.switchEl.addEventListener('change', async (e) => {
@@ -1338,7 +1564,7 @@ class SmartHRTCard extends HTMLElement {
   _syncAlarmDialog() {
     const el = this._el;
     if (!el?.dialogAlarm) return;
-    const show = this._dialogSuffix === 'time_target' && this._config.alarm && this._alarmAvailable();
+    const show = this._dialogSuffix === 'time_target' && this._config.alarm && this._alarmAvailable() && !this._fixed();
     el.dialogAlarm.hidden = !show;
     el.dialogInput.disabled = show && this._alarmFollowOn();
     if (!show) return;
@@ -1391,16 +1617,18 @@ class SmartHRTCard extends HTMLElement {
     if (ang > 180) ang -= 360;
     if (ang < -180) ang += 360;
     if (ang < -135 || ang > 135) return;
-    const { min_temp:mn, max_temp:mx } = this._config;
+    const { min_temp:mn, max_temp:mx } = this._range();
     this._setTemp(Math.round((mn + ((ang+135)/270)*(mx-mn)) * 2) / 2);
   }
 
+  _range() { return this._fixed() ? { min_temp: 0, max_temp: SMARTHRT_FIXED_HOURS } : this._config; }
   _setTemp(value) {
+    if (this._fixed()) value = Math.max(0.5, value) * 60; // hours → minutes
     this._hass.callService('number', 'set_value', { entity_id: this._eid('number_setpoint'), value });
   }
   _adjustTemp(delta) {
     const cur = parseFloat(this._estate('number_setpoint'));
-    const { min_temp:mn, max_temp:mx } = this._config;
+    const { min_temp:mn, max_temp:mx } = this._range();
     if (!isNaN(cur)) this._setTemp(Math.max(mn, Math.min(mx, cur+delta)));
   }
 
@@ -1411,6 +1639,7 @@ class SmartHRTCard extends HTMLElement {
     if (!this._el) return;
 
     this._el.cardTitle.textContent = this._displayName();
+    this._updateAlert();
 
     const switchState = this._estate('switch_enabled');
     const isOn = (switchState !== 'off');
@@ -1478,16 +1707,17 @@ class SmartHRTCard extends HTMLElement {
     this._el.blockTarget.title = following ? this._tr('title_alarm') : '';
     if (this._el.dialogOverlay.classList.contains('open')) this._syncAlarmDialog();
 
-    this._drawArc(tsp, cur, isOn);
+    if (this._fixed()) this._updateFixed(this._fixed(), tsp, isOn);
+    else this._drawArc(tsp, cur, isOn);
   }
 
-  _drawArc(tsp, curTemp, isOn = true) {
+  _drawArc(tsp, curTemp, isOn = true, fixed = null) {
     const svg = this._el?.svg || this.shadowRoot.getElementById('thermo-svg');
     const cx = 100, cy = 100, r = 85, p = this._svgId; // unique per card instance (SVG ids)
     const svgNS = 'http://www.w3.org/2000/svg';
-    const mn = this._config.min_temp, mx = this._config.max_temp;
-    const arcColor = !isOn ? 'rgba(128,128,128,0.2)' : (isNaN(tsp) ? '#546e7a' : tempToColor(tsp));
-    const rimColor = isNaN(curTemp) ? '#546e7a' : tempToColor(curTemp);
+    const mn = fixed ? 0 : this._config.min_temp, mx = fixed ? fixed.max : this._config.max_temp;
+    const arcColor = !isOn ? 'rgba(128,128,128,0.2)' : (isNaN(tsp) ? '#546e7a' : fixed ? SMARTHRT_FIXED_COLOR : tempToColor(tsp));
+    const rimColor = fixed ? fixed.rim : isNaN(curTemp) ? '#546e7a' : tempToColor(curTemp);
     const dark = this._isDark();
 
     if (!this._svgReady) {
@@ -1645,6 +1875,11 @@ const smarthrtFindAuto = (hass, dev) => {
   return Object.values(hass?.states || {})
     .find((s) => s.entity_id.startsWith('automation.') && ids.includes(s.attributes?.id));
 };
+/** Climate entity made by the integration for a SmartHRT device. */
+const smarthrtClimate = (hass, dev) => {
+  const e = Object.values(hass.entities || {}).find((x) => x.platform === 'smarthrt_card' && x.device_id === dev && x.entity_id.startsWith('climate.'));
+  return e && hass.states[e.entity_id];
+};
 /** Open a Home Assistant page in the current window (standard for cards). */
 const smarthrtNavigate = (path) => {
   window.history.pushState(null, '', path);
@@ -1661,7 +1896,7 @@ const SMARTHRT_AUTO_DEFAULTS = { preheat: true, preheat_minutes: 30, stop_after_
   main_switch_state: 'on', window_delay: 5 };
 
 class SmartHRTAutoPanel extends HTMLElement {
-  set hass(hass) { this._hass = hass; this._render(); }
+  set hass(hass) { this._hass = hass; this._language(); this._render(); }
   set deviceId(dev) { if (dev !== this._dev) { this._dev = dev; this._loadedId = null; this._scanned = null; this._scanId = null; } this._render(); }
   set room(room) { this._room = room; }
   /** true in the visual editor: shows the automation choice (written to the card YAML). */
@@ -1671,6 +1906,23 @@ class SmartHRTAutoPanel extends HTMLElement {
     if (!this._data) this._initData();
     this._data.mode = m.mode;
     this._data.automation_entity = m.entity || undefined;
+  }
+
+  /** The choice belongs to the instance: stored in the integration, for every card. */
+  async _link(value) {
+    const target = this._entities()?.smart_switch;
+    if (value === null || !target) return; // own automation not chosen yet
+    try {
+      await this._hass.callService('smarthrt_card', 'link_automation', { target_entity: target, ...(value ? { automation: value } : {}) });
+    } catch (err) { this.showMessage(`${smarthrtT('editor_auto_error')} ${err?.message || err}`); }
+  }
+
+  /** Alone on a page (orchestrator card), nothing else has loaded the language yet. */
+  _language() {
+    const card = SmartHRTCard.prototype, lang = card._getHaLang.call(this);
+    if (this._lang === lang) return;
+    this._lang = lang;
+    card._loadLangKeys(lang).then((pack) => { SMARTHRT_KEYS = pack; this._render(true); }).catch(() => {});
   }
 
   showMessage(text) { if (this._msg) this._msg.textContent = text; }
@@ -1805,6 +2057,7 @@ class SmartHRTAutoPanel extends HTMLElement {
         // Choice → card YAML option `automation` (handled by the visual editor)
         const value = this._data.mode === 'none' ? 'none'
           : this._data.mode === 'custom' ? (this._data.automation_entity || null) : undefined;
+        this._link(value);
         this.dispatchEvent(new CustomEvent('smarthrt-automation-changed', { detail: { value, mode: this._data.mode }, bubbles: true, composed: true }));
       }
       this._render(true);
@@ -1934,23 +2187,25 @@ class SmartHRTCardEditor extends HTMLElement {
   setConfig(config) { this._config = { ...config }; this._render(); }
   set hass(hass) { this._hass = hass; this._render(); }
 
-  _schema() {
+  _schema(fixed) {
     const num = (min, max, step, unit) => ({ number: { min, max, step, mode: 'box', ...(unit ? { unit_of_measurement: unit } : {}) } });
     return [
-      { name: 'device_id', required: true, selector: { device: { integration: 'smarthrt' } } },
+      { name: 'device_id', required: true, selector: { device: { filter: [{ integration: 'smarthrt' }, { integration: 'smarthrt_card', model: 'Fixed-duration recovery' }] } } },
       { name: 'name', selector: { text: {} } },
+      ...(fixed ? [] : [
       { type: 'grid', name: '', schema: [
         { name: 'min_temp', selector: num(5, 30, 0.5, '°C') },
         { name: 'max_temp', selector: num(10, 35, 0.5, '°C') },
       ] },
       { name: 'history_days', selector: num(1, 60, 1) },
       { name: 'alarm', selector: { boolean: {} } },
+      ]),
     ];
   }
 
   /** YAML prefix → SmartHRT device, so the device picker shows the right instance. */
   _deviceFromPrefix(prefix) {
-    return smarthrtDeviceFromPrefix(this._hass, prefix) || undefined;
+    return smarthrtFixed(this._hass, { prefix })?.device || smarthrtDeviceFromPrefix(this._hass, prefix) || undefined;
   }
 
   _render() {
@@ -1966,29 +2221,28 @@ class SmartHRTCardEditor extends HTMLElement {
       this._panel.editable = true;
       this._panel.addEventListener('smarthrt-automation-changed', (ev) => {
         ev.stopPropagation();
-        const cfg = { ...this._config };
-        if (ev.detail.mode === 'smarthrt') delete cfg.automation;
-        else if (ev.detail.value) cfg.automation = ev.detail.value;
-        else delete cfg.automation; // custom without automation chosen yet
+        if (this._config.automation === undefined) return; // stored in the integration by the panel
+        const { automation, ...cfg } = this._config; // the option of the card would win
         this._emit(cfg);
       });
       this.append(this._form, this._autoTitle, this._panel);
     }
     this._form.hass = this._hass;
-    this._form.schema = this._schema();
     const data = {
       ...SMARTHRT_EDITOR_DEFAULTS,
       ...this._config,
       device_id: this._config.device_id || this._deviceFromPrefix(this._config.prefix),
     };
+    const fixed = !!smarthrtFixed(this._hass, { device_id: data.device_id });
+    this._form.schema = this._schema(fixed);
     this._form.data = data;
     // Only with the smarthrt_card integration (it provides the blueprint).
-    const show = !!data.device_id && !!this._hass.services?.smarthrt_card;
+    const show = !fixed && !!data.device_id && !!this._hass.services?.smarthrt_card;
     this._autoTitle.style.display = show ? '' : 'none';
     this._panel.style.display = show ? 'block' : 'none';
     if (show) {
       this._autoTitle.textContent = smarthrtT('editor_auto_title');
-      if (!this._panelInit) { this._panelInit = true; this._panel.automation = this._config.automation; }
+      if (!this._panelInit) { this._panelInit = true; this._panel.automation = this._config.automation ?? smarthrtClimate(this._hass, data.device_id)?.attributes.automation; }
       this._panel.room = this._config.name;
       this._panel.hass = this._hass;
       this._panel.deviceId = data.device_id;
@@ -2004,8 +2258,9 @@ class SmartHRTCardEditor extends HTMLElement {
     ev.stopPropagation();
     let cfg = { ...this._config, ...ev.detail.value };
     // Picked device → written as its entity prefix (found again if the device is recreated)
-    const p = cfg.device_id && smarthrtDevicePrefix(this._hass, cfg.device_id);
-    if (p && smarthrtDeviceFromPrefix(this._hass, p) === cfg.device_id) {
+    const fixed = cfg.device_id && smarthrtFixed(this._hass, { device_id: cfg.device_id });
+    const p = fixed ? fixed.smart.split('.')[1] : cfg.device_id && smarthrtDevicePrefix(this._hass, cfg.device_id);
+    if (p && this._deviceFromPrefix(p) === cfg.device_id) {
       const { type, device_id, prefix, ...rest } = cfg;
       cfg = { type, prefix: p, ...rest };
     } else if (cfg.device_id) delete cfg.prefix;
@@ -2022,5 +2277,18 @@ if (!customElements.get('smarthrt-card')) {
   customElements.define('smarthrt-card-editor', SmartHRTCardEditor);
   customElements.define('smarthrt-auto-panel', SmartHRTAutoPanel);
   window.customCards = window.customCards || [];
-  window.customCards.push({ type: 'smarthrt-card', name: 'SmartHRT Card', description: 'SmartHRT thermostat and heating recovery', preview: true, documentationURL: 'https://github.com/ebozonne/smartHRT-card2' });
+  window.customCards.push({ type: 'smarthrt-card', name: 'SmartHRT Card', description: 'SmartHRT thermostat and heating recovery', preview: true, documentationURL: 'https://github.com/ebozonne/smartHRT-card2',
+    // Proposed by Home Assistant when an entity of a SmartHRT instance is picked for a new card
+    getEntitySuggestion: (hass, id) => {
+      const e = hass.entities?.[id];
+      const fixed = e?.platform === 'smarthrt_card' && smarthrtFixed(hass, { device_id: e.device_id });
+      if (fixed) return { config: { type: 'custom:smarthrt-card', prefix: fixed.smart.split('.')[1] } };
+      if (e?.platform !== 'smarthrt' || !e.device_id) return null;
+      const prefix = smarthrtDevicePrefix(hass, e.device_id);
+      return { config: { type: 'custom:smarthrt-card', ...(prefix ? { prefix } : { device_id: e.device_id }) } };
+    } });
+  // Other cards and the dashboard: separate files, same cache-buster (absent from the old dashboard plugin)
+  for (const file of ['smarthrt-orchestrator-card.js', 'smarthrt-dashboard.js']) {
+    import(new URL(`${file}${new URL(import.meta.url).search}`, import.meta.url).href).catch(() => {});
+  }
 }

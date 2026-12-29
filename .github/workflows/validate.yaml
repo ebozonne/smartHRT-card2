@@ -29,4 +29,4 @@ jobs:
       - name: Unit tests (pure alarm rules)
         run: python -m unittest discover -s tests -v
       - name: Card syntax
-        run: node --check custom_components/smarthrt_card/frontend/smarthrt-card.js
+        run: for f in custom_components/smarthrt_card/frontend/*.js; do node --check "$f" || exit 1; done

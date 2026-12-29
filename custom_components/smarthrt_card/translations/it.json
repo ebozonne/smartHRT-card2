@@ -11,15 +11,58 @@
       "no_smarthrt": "Nessuna istanza SmartHRT trovata. Installare e configurare prima SmartHRT."
     }
   },
+  "config_subentries": {
+    "fixed_recovery": {
+      "entry_type": "Riscaldamento a durata fissa",
+      "initiate_flow": {
+        "user": "Aggiungere un riscaldamento a durata fissa",
+        "reconfigure": "Cambiare il nome o l'apparecchio"
+      },
+      "step": {
+        "user": {
+          "title": "Riscaldamento a durata fissa",
+          "description": "Per un apparecchio senza controllo della temperatura, ad esempio uno scaldabagno: riscalda per una durata fissa, fino all'ora obiettivo. Nessun apprendimento, nessuna automazione.",
+          "data": {
+            "name": "Nome",
+            "heater": "Apparecchio",
+            "target_hour": "Ora obiettivo",
+            "duration": "Durata di riscaldamento"
+          },
+          "data_description": {
+            "heater": "L'interruttore da accendere. Se si spegne durante il riscaldamento, viene riacceso."
+          }
+        },
+        "reconfigure": {
+          "title": "Riscaldamento a durata fissa",
+          "data": {
+            "name": "Nome",
+            "heater": "Apparecchio"
+          },
+          "data_description": {
+            "heater": "L'interruttore da accendere. Se si spegne durante il riscaldamento, viene riacceso."
+          }
+        }
+      },
+      "abort": {
+        "reconfigure_successful": "Riscaldamento aggiornato."
+      }
+    }
+  },
   "device": {
     "alarm_link": {
       "name": "SmartHRT sveglia {room}"
+    },
+    "house": {
+      "name": "SmartHRT casa"
     }
   },
   "entity": {
     "switch": {
       "follow_alarm": {
         "name": "Obiettivo su sveglia"
+      },
+      "house_evening": {
+        "name": "Serata"
       }
     },
     "select": {
@@ -28,6 +71,24 @@
         "state": {
           "none": "Nessuna"
         }
+      },
+      "house_mode": {
+        "name": "Modalità"
+      }
+    },
+    "date": {
+      "house_return_date": {
+        "name": "Ritorno alla settimana tipo"
+      }
+    },
+    "time": {
+      "fixed_target_hour": {
+        "name": "Ora obiettivo"
+      }
+    },
+    "number": {
+      "fixed_duration": {
+        "name": "Durata di riscaldamento"
       }
     }
   },
@@ -41,12 +102,69 @@
           "description": "L'entità ora obiettivo (time) SmartHRT della stanza."
         }
       }
+    },
+    "set_modes": {
+      "name": "Definire le modalità",
+      "description": "Crea le entità modalità e data di ritorno dell'orchestratore, o cambia l'elenco delle modalità.",
+      "fields": {
+        "modes": {
+          "name": "Modalità",
+          "description": "Nomi delle modalità, almeno due."
+        },
+        "mode": {
+          "name": "Modalità attuale",
+          "description": "Nome della modalità attuale nel nuovo elenco (necessario se viene rinominata)."
+        },
+        "return_date": {
+          "name": "Data di ritorno",
+          "description": "Primo giorno che segue di nuovo la settimana tipo. Usata solo alla creazione."
+        },
+        "evening": {
+          "name": "Serata",
+          "description": "Un’entità di ogni istanza SmartHRT il cui arresto è rinviato alle 23:59 dall’interruttore Serata."
+        },
+        "evening_enabled": {
+          "name": "Serata attiva",
+          "description": "Disattivata: il pulsante Serata è nascosto e senza effetto, le istanze scelte sono conservate."
+        },
+        "away": {
+          "name": "Assenze",
+          "description": "Modalità che durano fino alla data di ritorno, quella permanente per prima. Una assente dall'elenco delle modalità è disattivata."
+        }
+      }
+    },
+    "add_fixed_recovery": {
+      "name": "Aggiungere un riscaldamento a durata fissa",
+      "description": "Per un apparecchio senza controllo della temperatura, ad esempio uno scaldabagno: riscalda per una durata fissa, fino all'ora obiettivo. Nessun apprendimento, nessuna automazione.",
+      "fields": {
+        "name": {
+          "name": "Nome",
+          "description": "Nome."
+        },
+        "heater": {
+          "name": "Apparecchio",
+          "description": "L'interruttore da accendere. Se si spegne durante il riscaldamento, viene riacceso."
+        },
+        "target_hour": {
+          "name": "Ora obiettivo",
+          "description": "Ora obiettivo."
+        },
+        "duration": {
+          "name": "Durata di riscaldamento",
+          "description": "Durata di riscaldamento."
+        }
+      }
     }
   },
   "issues": {
     "legacy_plugin_installed": {
       "title": "Il vecchio plugin della dashboard SmartHRT Card è ancora installato",
-      "description": "L'integrazione SmartHRT Card fornisce ora la scheda. Il vecchio plugin della dashboard «SmartHRT Card» non serve più e può caricare una scheda obsoleta.\n\nIn HACS, aprire il plugin della dashboard «SmartHRT Card» (pulsante «Ulteriori informazioni»), poi ⋮ → Rimuovi, e ricaricare la pagina. Le dashboard continuano a funzionare senza modifiche."
+      "description": "L'integrazione SmartHRT Card fornisce ora la scheda. Il vecchio plugin della dashboard «SmartHRT Card» non serve più e può caricare una scheda obsoleta.\n\nNel Marketplace, aprire il plugin della dashboard «SmartHRT Card» (pulsante «Ulteriori informazioni»), poi ⋮ → Disinstalla, e ricaricare la pagina. Le dashboard continuano a funzionare senza modifiche."
+    }
+  },
+  "exceptions": {
+    "no_evening": {
+      "message": "Nessun arresto da rinviare stasera: scegliere le istanze SmartHRT nelle impostazioni della scheda orchestratore, o l’ora di arresto è già passata."
     }
   }
 }

@@ -38,8 +38,9 @@ blueprint:
           default: []
           selector:
             entity:
-              integration: smarthrt
-              domain: switch
+              filter:
+                - {integration: smarthrt, domain: switch}
+                - {integration: smarthrt_card, domain: switch}
               multiple: true
         mode_1_days:
           name: Usual days of this mode (typical week, optional)
@@ -68,8 +69,9 @@ blueprint:
           default: []
           selector:
             entity:
-              integration: smarthrt
-              domain: switch
+              filter:
+                - {integration: smarthrt, domain: switch}
+                - {integration: smarthrt_card, domain: switch}
               multiple: true
         mode_2_days:
           name: Usual days of this mode (typical week, optional)
@@ -99,8 +101,9 @@ blueprint:
           default: []
           selector:
             entity:
-              integration: smarthrt
-              domain: switch
+              filter:
+                - {integration: smarthrt, domain: switch}
+                - {integration: smarthrt_card, domain: switch}
               multiple: true
         mode_3_days:
           name: Usual days of this mode (typical week, optional)
@@ -130,8 +133,9 @@ blueprint:
           default: []
           selector:
             entity:
-              integration: smarthrt
-              domain: switch
+              filter:
+                - {integration: smarthrt, domain: switch}
+                - {integration: smarthrt_card, domain: switch}
               multiple: true
         mode_4_days:
           name: Usual days of this mode (typical week, optional)
@@ -247,8 +251,8 @@ actions:
         {% set today = now().strftime('%Y-%m-%d') %}
         {% set back = (states(return_date) if return_date not in ['', none, []] else '')[:10] %}
         {% set ns = namespace(on=[], off=[]) %}
-        {% for sw in all_switches %}
-          {% set day = cycle.days.get(sw, today) %}
+        {% for sw in all_switches if sw in cycle.days %} {# not a deleted instance #}
+          {% set day = cycle.days[sw] %}
           {% set m = namespace(mode=current, used=false) %}
           {% if back is match('[0-9]{4}-') and day > today and day >= back %}
             {% set wd = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'][strptime(day, '%Y-%m-%d').weekday()] %}

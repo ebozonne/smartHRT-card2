@@ -11,15 +11,58 @@
       "no_smarthrt": "Aucune instance SmartHRT trouvée. Installez et configurez SmartHRT d'abord."
     }
   },
+  "config_subentries": {
+    "fixed_recovery": {
+      "entry_type": "Relance à durée fixe",
+      "initiate_flow": {
+        "user": "Ajouter une relance à durée fixe",
+        "reconfigure": "Changer le nom ou l'appareil"
+      },
+      "step": {
+        "user": {
+          "title": "Relance à durée fixe",
+          "description": "Pour un appareil sans régulation de température, par exemple un chauffe-eau : il chauffe pendant une durée fixe, jusqu'à l'heure cible. Ni apprentissage, ni automatisation.",
+          "data": {
+            "name": "Nom",
+            "heater": "Appareil de chauffe",
+            "target_hour": "Heure cible",
+            "duration": "Durée de chauffe"
+          },
+          "data_description": {
+            "heater": "L'interrupteur à allumer. S'il retombe pendant la chauffe, il est rallumé."
+          }
+        },
+        "reconfigure": {
+          "title": "Relance à durée fixe",
+          "data": {
+            "name": "Nom",
+            "heater": "Appareil de chauffe"
+          },
+          "data_description": {
+            "heater": "L'interrupteur à allumer. S'il retombe pendant la chauffe, il est rallumé."
+          }
+        }
+      },
+      "abort": {
+        "reconfigure_successful": "Relance mise à jour."
+      }
+    }
+  },
   "device": {
     "alarm_link": {
       "name": "SmartHRT alarme {room}"
+    },
+    "house": {
+      "name": "SmartHRT maison"
     }
   },
   "entity": {
     "switch": {
       "follow_alarm": {
         "name": "Cible sur réveil"
+      },
+      "house_evening": {
+        "name": "Soirée"
       }
     },
     "select": {
@@ -28,6 +71,24 @@
         "state": {
           "none": "Aucune"
         }
+      },
+      "house_mode": {
+        "name": "Mode"
+      }
+    },
+    "date": {
+      "house_return_date": {
+        "name": "Retour à la semaine type"
+      }
+    },
+    "time": {
+      "fixed_target_hour": {
+        "name": "Heure cible"
+      }
+    },
+    "number": {
+      "fixed_duration": {
+        "name": "Durée de chauffe"
       }
     }
   },
@@ -89,12 +150,69 @@
           "description": "Une entité de chaque instance SmartHRT."
         }
       }
+    },
+    "set_modes": {
+      "name": "Définir les modes",
+      "description": "Crée les entités mode et date de retour de l'orchestrateur, ou change la liste des modes.",
+      "fields": {
+        "modes": {
+          "name": "Modes",
+          "description": "Noms des modes, au moins deux."
+        },
+        "mode": {
+          "name": "Mode en cours",
+          "description": "Nom du mode en cours dans la nouvelle liste (nécessaire s'il est renommé)."
+        },
+        "return_date": {
+          "name": "Date de retour",
+          "description": "Premier jour qui suit de nouveau la semaine type. Utilisée seulement à la création."
+        },
+        "evening": {
+          "name": "Soirée",
+          "description": "Une entité de chaque instance SmartHRT dont l'interrupteur Soirée repousse la coupure à 23:59."
+        },
+        "evening_enabled": {
+          "name": "Soirée activée",
+          "description": "Désactivée : le bouton Soirée est masqué et sans effet, les instances choisies sont gardées."
+        },
+        "away": {
+          "name": "Absences",
+          "description": "Modes qui durent jusqu'à la date de retour, le mode permanent en premier. Un mode absent de la liste des modes est désactivé."
+        }
+      }
+    },
+    "add_fixed_recovery": {
+      "name": "Ajouter une relance à durée fixe",
+      "description": "Pour un appareil sans régulation de température, par exemple un chauffe-eau : il chauffe pendant une durée fixe, jusqu'à l'heure cible. Ni apprentissage, ni automatisation.",
+      "fields": {
+        "name": {
+          "name": "Nom",
+          "description": "Nom."
+        },
+        "heater": {
+          "name": "Appareil de chauffe",
+          "description": "L'interrupteur à allumer. S'il retombe pendant la chauffe, il est rallumé."
+        },
+        "target_hour": {
+          "name": "Heure cible",
+          "description": "Heure cible."
+        },
+        "duration": {
+          "name": "Durée de chauffe",
+          "description": "Durée de chauffe."
+        }
+      }
     }
   },
   "issues": {
     "legacy_plugin_installed": {
       "title": "L'ancien plugin de tableau de bord SmartHRT Card est encore installé",
-      "description": "L'intégration SmartHRT Card fournit maintenant la carte. L'ancien plugin de tableau de bord « SmartHRT Card » n'est plus utile et peut charger une carte périmée.\n\nDans HACS, ouvrez le plugin de tableau de bord « SmartHRT Card » (bouton « En savoir plus »), puis ⋮ → Supprimer, et rechargez la page. Vos tableaux de bord continuent de fonctionner sans changement."
+      "description": "L'intégration SmartHRT Card fournit maintenant la carte. L'ancien plugin de tableau de bord « SmartHRT Card » n'est plus utile et peut charger une carte périmée.\n\nDans la Marketplace, ouvrez le plugin de tableau de bord « SmartHRT Card » (bouton « En savoir plus »), puis ⋮ → Désinstaller, et rechargez la page. Vos tableaux de bord continuent de fonctionner sans changement."
+    }
+  },
+  "exceptions": {
+    "no_evening": {
+      "message": "Aucune coupure à repousser ce soir : choisissez les SmartHRT dans les réglages de la carte orchestrateur, ou leur heure de coupure est déjà passée."
     }
   }
 }

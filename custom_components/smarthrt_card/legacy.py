@@ -22,7 +22,7 @@ _LOGGER = logging.getLogger(__name__)
 
 ISSUE_ID = "legacy_plugin_installed"
 PLUGIN_HACS_URL = (
-    "https://my.home-assistant.io/redirect/hacs_repository/"
+    "https://my.home-assistant.io/redirect/marketplace_repository/"
     "?owner=ebozonne&repository=smartHRT-card&category=plugin"
 )
 

@@ -11,15 +11,58 @@
       "no_smarthrt": "No se encontró ninguna instancia de SmartHRT. Instale y configure SmartHRT primero."
     }
   },
+  "config_subentries": {
+    "fixed_recovery": {
+      "entry_type": "Recuperación de duración fija",
+      "initiate_flow": {
+        "user": "Añadir una recuperación de duración fija",
+        "reconfigure": "Cambiar el nombre o el aparato"
+      },
+      "step": {
+        "user": {
+          "title": "Recuperación de duración fija",
+          "description": "Para un aparato sin control de temperatura, por ejemplo un termo eléctrico: calienta durante un tiempo fijo, hasta la hora objetivo. Sin aprendizaje ni automatización.",
+          "data": {
+            "name": "Nombre",
+            "heater": "Aparato de calefacción",
+            "target_hour": "Hora objetivo",
+            "duration": "Duración de calentamiento"
+          },
+          "data_description": {
+            "heater": "El interruptor que se enciende. Si se apaga durante el calentamiento, se vuelve a encender."
+          }
+        },
+        "reconfigure": {
+          "title": "Recuperación de duración fija",
+          "data": {
+            "name": "Nombre",
+            "heater": "Aparato de calefacción"
+          },
+          "data_description": {
+            "heater": "El interruptor que se enciende. Si se apaga durante el calentamiento, se vuelve a encender."
+          }
+        }
+      },
+      "abort": {
+        "reconfigure_successful": "Recuperación actualizada."
+      }
+    }
+  },
   "device": {
     "alarm_link": {
       "name": "SmartHRT alarma {room}"
+    },
+    "house": {
+      "name": "SmartHRT casa"
     }
   },
   "entity": {
     "switch": {
       "follow_alarm": {
         "name": "Objetivo según alarma"
+      },
+      "house_evening": {
+        "name": "Velada"
       }
     },
     "select": {
@@ -28,6 +71,24 @@
         "state": {
           "none": "Ninguna"
         }
+      },
+      "house_mode": {
+        "name": "Modo"
+      }
+    },
+    "date": {
+      "house_return_date": {
+        "name": "Vuelta a la semana tipo"
+      }
+    },
+    "time": {
+      "fixed_target_hour": {
+        "name": "Hora objetivo"
+      }
+    },
+    "number": {
+      "fixed_duration": {
+        "name": "Duración de calentamiento"
       }
     }
   },
@@ -41,12 +102,69 @@
           "description": "La entidad de hora objetivo (time) SmartHRT de la habitación."
         }
       }
+    },
+    "set_modes": {
+      "name": "Definir los modos",
+      "description": "Crea las entidades modo y fecha de vuelta del orquestador, o cambia la lista de modos.",
+      "fields": {
+        "modes": {
+          "name": "Modos",
+          "description": "Nombres de los modos, al menos dos."
+        },
+        "mode": {
+          "name": "Modo actual",
+          "description": "Nombre del modo actual en la nueva lista (necesario si cambia de nombre)."
+        },
+        "return_date": {
+          "name": "Fecha de vuelta",
+          "description": "Primer día que sigue de nuevo la semana tipo. Solo se usa al crear."
+        },
+        "evening": {
+          "name": "Velada",
+          "description": "Una entidad de cada instancia SmartHRT cuyo corte se retrasa a las 23:59 con el interruptor Velada."
+        },
+        "evening_enabled": {
+          "name": "Velada activada",
+          "description": "Desactivada: el botón Velada se oculta y no hace nada, las instancias elegidas se conservan."
+        },
+        "away": {
+          "name": "Ausencias",
+          "description": "Modos que duran hasta la fecha de regreso, el permanente primero. Uno que falta en la lista de modos está desactivado."
+        }
+      }
+    },
+    "add_fixed_recovery": {
+      "name": "Añadir una recuperación de duración fija",
+      "description": "Para un aparato sin control de temperatura, por ejemplo un termo eléctrico: calienta durante un tiempo fijo, hasta la hora objetivo. Sin aprendizaje ni automatización.",
+      "fields": {
+        "name": {
+          "name": "Nombre",
+          "description": "Nombre."
+        },
+        "heater": {
+          "name": "Aparato de calefacción",
+          "description": "El interruptor que se enciende. Si se apaga durante el calentamiento, se vuelve a encender."
+        },
+        "target_hour": {
+          "name": "Hora objetivo",
+          "description": "Hora objetivo."
+        },
+        "duration": {
+          "name": "Duración de calentamiento",
+          "description": "Duración de calentamiento."
+        }
+      }
     }
   },
   "issues": {
     "legacy_plugin_installed": {
       "title": "El antiguo plugin de panel SmartHRT Card sigue instalado",
-      "description": "La integración SmartHRT Card proporciona ahora la tarjeta. El antiguo plugin de panel «SmartHRT Card» ya no es necesario y puede cargar una tarjeta obsoleta.\n\nEn HACS, abra el plugin de panel «SmartHRT Card» (botón «Más información»), luego ⋮ → Eliminar, y recargue la página. Sus paneles siguen funcionando sin cambios."
+      "description": "La integración SmartHRT Card proporciona ahora la tarjeta. El antiguo plugin de panel «SmartHRT Card» ya no es necesario y puede cargar una tarjeta obsoleta.\n\nEn el Marketplace, abra el plugin de panel «SmartHRT Card» (botón «Más información»), luego ⋮ → Desinstalar, y recargue la página. Sus paneles siguen funcionando sin cambios."
+    }
+  },
+  "exceptions": {
+    "no_evening": {
+      "message": "Ningún corte que retrasar esta noche: elija las instancias SmartHRT en los ajustes de la tarjeta orquestador, o su hora de corte ya ha pasado."
     }
   }
 }

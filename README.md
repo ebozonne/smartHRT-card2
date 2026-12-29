@@ -1,4 +1,4 @@
-[![hacs_badge](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://github.com/hacs/integration)
+[![Marketplace](https://img.shields.io/badge/Marketplace-custom-orange.svg)](https://www.home-assistant.io/integrations/marketplace/)
 ![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.2%2B-41BDF5.svg)
 ![Status](https://img.shields.io/badge/status-stable-brightgreen.svg)
 
@@ -6,37 +6,112 @@
 
 **Read this in other languages:** [Français](README.fr.md) | [English](README.md)
 
-> [!IMPORTANT]
-> This integration replaces the [smartHRT-card](https://github.com/ebozonne/smartHRT-card) dashboard plugin. It provides the same card, plus the ⏰ **alarm link**: the target hour of a room follows your phone's next alarm.
+**Your home warm on time, not all night.** SmartHRT learns how each room cools down and heats up, checks the weather forecast, and starts the heating at the right minute. These cards make it simple every day:
 
----
+* 🔥 **One card per recovery**, usually one per room: the temperature, the hour, and the start of the heating computed for you.
+* ❄️ **Ahead of the weather**: if the temperature is due to drop on a winter morning, the heating starts earlier.
+* 🏠 **One card for the whole house** (beta): work, home, away; a typical week and a return date, and the right rooms get ready by themselves.
+* 💧 **The water heater too**: hot water ready at the hour you choose, off while you are away.
+* ⏰ **Follows your alarm**: get up earlier, the bathroom does too.
+* 🪟 **Window open, heating off**: optional, with your window contacts.
+* ✨ **Nothing to code**: the cards, the automations and a complete dashboard are included.
 
-🙏 **Acknowledgments to [@CorentinBarban](https://github.com/CorentinBarban)**: author of the [SmartHRT fork](https://github.com/CorentinBarban/SmartHRT) for which this card is designed.
+🛠️ **Prerequisite**: [SmartHRT](https://github.com/CorentinBarban/SmartHRT) by [@CorentinBarban](https://github.com/CorentinBarban), whom we thank 🙏. The water heater works without it.
 
-A Home Assistant integration to control and monitor heating recovery (boost) cycles with [SmartHRT](https://github.com/CorentinBarban/SmartHRT), one card per room.
+> [!NOTE]
+> 🧪 **Version 2.3.0 in beta**: it brings the orchestrator card, the water heater and the chart of the recoveries. To get it, choose it on the page of this repository in the Marketplace: ⋮ → **Install another version**.
 
-🛠️ **Prerequisite**: install and configure [SmartHRT](https://github.com/CorentinBarban/SmartHRT) first (one instance per room).
+## 🏠 Every day
 
-## 📸 Screenshots
+### One room: SmartHRT Card
 
-![Main interface and expert mode (RCth analysis)](images/smarthrt-card-lovelace.png)
+![SmartHRT Card](images/explanations.png)
 
-## ✨ Features
+* **Arc**: the target temperature. **⏹ Stop** and **🎯 Target**: when heating stops, and when the room must be warm again.
+* **🔥 Recovery**: computed by SmartHRT from your room, then again during the night with the temperature and wind forecast for the next hours.
+* **⏰** (optional): the target hour follows your phone's alarm. **🔒**: no accidental change.
 
-* **Card included**: the card is loaded by the integration. Nothing to declare in the Lovelace resources, no version to bump after an update.
-* **Visual editor**: pick the SmartHRT instance from a list, set the name, the temperature range and the expert chart history. No YAML needed.
-* **⏰ Alarm link**: the target hour follows a next alarm (phone with the Home Assistant Companion app, Sleep as Android, or any timestamp sensor), room by room.
-* **🔥 Heating automation**: SmartHRT computes when to heat, this automation drives the heaters of the room. Created from the card, nothing to type.
-* **Intuitive control**: touch-friendly arc to adjust the target temperature setpoint.
-* **Safety lock**: prevents accidental changes on the touchscreen.
-* **Status display**: current state (heating, recovery, lag, etc.) and time until the next event (heating stop during the day, recovery start at night).
-* **Integrated expert mode**: scatter plot of the RCth measured each night vs. the 4 h average wind, with the integration's reference curve.
-* **Any UI language**: entities are found through the SmartHRT device, not through translated entity names.
-* **Dark/Light mode**: automatically adapts to your dashboard theme.
+### The whole house: orchestrator card (beta)
 
-![Features](images/explanations.png)
+![Orchestrator card](images/orchestrator-front.png)
 
-## 🎬 Quick start
+* **Slide to the mode of the day**: each mode switches its own rooms on, the others off.
+* **− / +**: how long it lasts. On that date, the typical week applies again by itself.
+* **Evening**: the rooms you chose stay warm until 23:59, tonight only.
+
+### The water heater: same card
+
+<img src="images/water-heater.png" alt="Card of a water heater" width="340">
+
+* **Arc**: the heating time. **🎯 Target**: the hour when the water must be hot.
+* If its switch drops out while heating, it is switched on again.
+
+## 🔬 Expert mode (⚙)
+
+### SmartHRT Card
+
+**Recoveries: was the room warm on time?**
+
+<img src="images/expert-recoveries.png" alt="Error of each recovery (example)" width="380">
+
+* One point per night: above the line, setpoint reached **early**; below it, the **degrees missing** at the target hour. Inside the green band, it is a success.
+* Tap a point for its details.
+
+**RCth: what SmartHRT has learned**
+
+<img src="images/expert-rcth.png" alt="RCth measured against the wind (example)" width="380">
+
+* **RCth**, in hours: the higher it is, the longer the room keeps its heat. It drops when the wind blows.
+* **Learning**: every night, SmartHRT measures how the room cools down (one point) and corrects its model (the dashed line). Allow a few nights for it to settle.
+* **🧠** turns learning on or off; the slider sets how strong each correction is.
+
+**Also**
+
+* **Thermostat button** (administrators): the heaters of the room, the preheat, the window contacts.
+
+### Orchestrator card
+
+<img src="images/orchestrator-settings.png" alt="Settings of the orchestrator" width="560">
+
+* **Typical week**: one mode per day, and the rooms of each mode.
+* **Absences**: everything off until the return date, except what you keep.
+* **Evening** and **Recoveries**: the rooms of the evening button; add a recovery, or see which one has no heater yet.
+
+<!-- ha-marketplace:exclude-start -->
+## 📥 Installation
+
+**One click**, from the Marketplace (formerly HACS) of Home Assistant:
+
+[![Open your Home Assistant instance and open a repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=ebozonne&repository=smartHRT-card2&category=integration)
+
+**Install**, then follow the setup of the integration. Home Assistant tells you if a restart is needed. If the setup does not open by itself:
+
+[![Open your Home Assistant instance and start setting up a new integration.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=smarthrt_card)
+
+<details>
+<summary>Install manually</summary>
+
+1. **Settings → Marketplace → Add from link** (a GitHub connection is required).
+2. Paste `https://github.com/ebozonne/smartHRT-card2`, then **Add**.
+3. Open **SmartHRT Card 2**, then **Install**.
+4. **Settings → Devices & services → Add integration → SmartHRT Card**. Nothing else is created at this step.
+
+Before Home Assistant 2026.11, in HACS: ⋮ → **Custom repositories**, type **Integration**, **Download**, then restart.
+
+</details>
+
+<!-- ha-marketplace:exclude-end -->
+
+Did you use **SmartHRT Card 1** (the old card) or the original SmartHRT in YAML? See [Coming from an older version](docs/upgrade.md). Otherwise, just go on.
+
+## 🔥 Set up a single recovery
+
+1. **SmartHRT**: **Settings → Devices & services → Add integration → SmartHRT**, one instance per room.
+2. **Card**: **Add card → SmartHRT Card** on your dashboard, then choose the instance in the list.
+3. **Heaters**: on the card, ⚙ then the **thermostat** button. Choose the heaters, then **Create the automation**. Until then, the card shows ⚠ *Heaters to choose*.
+4. Optional: **🎯 Target → ⏰ Alarm**, for the target hour to follow your alarm.
+
+### 🎬 Quick start
 
 Subtitled video (1 min 36): add a SmartHRT room, add the card with the visual editor, expert mode, ⏰ alarm link.
 
@@ -44,60 +119,50 @@ Subtitled video (1 min 36): add a SmartHRT room, add the card with the visual ed
 
 Click the picture to play the video in the browser. File in the repository: [video/demo-en.mp4](video/demo-en.mp4).
 
-## 📥 Installation via HACS
+## 🗓️ Set up a typical week (beta)
 
-**One click:**
+1. **Add card → SmartHRT Orchestrator Card**, then ⚙ (administrators) → **Create the modes**.
+2. **Rename the modes** and start each name with an emoji, e.g. `🏢 WORK`: the emoji stands for the mode in the typical week and on narrow cards. Without an emoji, it is the first letter.
+3. **Typical week**: tap each day to choose its mode, and choose the rooms of each mode. A mode without any switches them all off.
+4. **Absences**: never part of the typical week. Add others (holidays…) and touch *all off* to keep some rooms.
+5. **Evening** (optional, with its own switch): choose its rooms.
+6. **Create the automation**, or **Save** later on.
 
-[![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=ebozonne&repository=smartHRT-card2&category=integration)
+The first mode and the first absence can be renamed, not removed. The mode in use cannot be removed either.
 
-Download **SmartHRT Card 2**, restart Home Assistant, then:
+**Prefer a calendar**, with one schedule per room? The Agenda integration can replace this card: [Drive SmartHRT with Agenda](docs/agenda.md).
 
-[![Open your Home Assistant instance and start setting up a new integration.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=smarthrt_card)
+## 💧 Set up a water heater
 
-**Manually:**
+For any device without temperature control: it heats for a fixed time, up to the target hour. No learning, no automation, no SmartHRT needed.
 
-1. Open **HACS** in Home Assistant.
-2. Top-right menu (three dots) → **Custom repositories**.
-3. Add the URL of this repository: `https://github.com/ebozonne/smartHRT-card2`
-4. Choose the type **Integration** and click **Add**.
-5. Search for **SmartHRT Card 2** in HACS and click **Download**.
-6. Restart Home Assistant.
-7. **Settings → Devices & services → Add integration → SmartHRT Card**. Nothing else is created at this step.
+1. **Settings → Devices & services → SmartHRT Card → Add a fixed-duration recovery**: name, switch, target hour, duration.
+2. **Add card → SmartHRT Card**, then choose it in the list.
+3. Optional: in ⚙ of the orchestrator card, choose it in each mode, like a room. It is off while you are away, and ready on the day you return.
 
-### 🔄 Coming from the smartHRT-card plugin
+<details>
+<summary>If its switch does not follow</summary>
 
-1. Install this integration (steps above).
-2. HACS: remove the old **SmartHRT Card** dashboard plugin, then reload the page.
+* **Switch dropping while heating**: switched on again after 10 s, then 1, 5 and 15 min, then every 15 min until the target hour; the card then reports that it does not answer. To stop the heating, switch the recovery off, not the switch.
+* **At the target hour** the switch is always turned off, even if it was turned on by hand or if the recovery is off.
 
-> [!TIP]
-> Your dashboards keep working unchanged: the card type is still `custom:smarthrt-card`, and `prefix:` configurations are still the standard format.
+</details>
 
-## ⚙️ Card configuration
+## 📚 More details
 
-Add a card from the dashboard (**Add card → SmartHRT Card**) and pick the SmartHRT instance in the visual editor, or use YAML:
+### 📊 SmartHRT dashboard
 
-```yaml
-grid_options:
-  columns: 6
-type: custom:smarthrt-card
-prefix: bathroom
-name: 🛁 Bathroom
-```
+**Settings → Dashboards → Add dashboard → SmartHRT**: all the cards, nothing to configure. A new SmartHRT instance shows up by itself. In your own dashboards, Home Assistant suggests the right card when you pick a SmartHRT entity.
 
-### Available YAML parameters
+### 📊 Home Assistant's own dashboards
 
-| Parameter | Example | Description |
-| -------- | -------- | -------- |
-| `prefix:` | `living_room` | **REQUIRED**: the SmartHRT instance, as the start of its entity_ids (`sensor.living_room_…`). Set by the visual editor. Like `entity:` in Home Assistant cards: a SmartHRT device recreated with the same name is found again |
-| `device_id:` | *(2.0 configurations)* | Alternative to `prefix`: the SmartHRT device id. It changes when the device is recreated |
-| `name:` | `My Living Room` | **OPTIONAL**: title displayed on the card (Default: device name) |
-| `min_temp:` | `13` | **OPTIONAL**: minimum temperature on the arc (Default: 13) |
-| `max_temp:` | `26` | **OPTIONAL**: maximum temperature on the arc (Default: 26) |
-| `history_days:` | `10` | **OPTIONAL**: expert chart history in days (Default: 10) |
-| `alarm:` | `true` | **OPTIONAL**: show the ⏰ alarm link button (Default: true) |
-| `automation:` | `none` | **OPTIONAL**: heating automation of the room. Absent: the SmartHRT automation (below); `automation.my_heating`: your own automation; `none`: no automation |
+* **Default dashboard**: each SmartHRT instance, each fixed-duration recovery and the orchestrator have a `climate` entity. They appear on the **Climate** page, and on the page of their area if the device is in one. Touch the tile: the SmartHRT card opens.
+* **Hidden entities**: the thirty or so entities of each SmartHRT instance are hidden once, to keep these pages readable. They work as before (cards, automations, history). To show one again: its settings → **Visible**; it will not be hidden again.
 
-## ⏰ Alarm link
+### ⏰ Alarm link
+
+<details>
+<summary>How the target hour follows the alarm</summary>
 
 > [!NOTE]
 > Needs a timestamp sensor: the **Next alarm** sensor of the Home Assistant Companion app (Android), or your own (iPhone shortcut, connected alarm clock…).
@@ -117,39 +182,66 @@ How the target hour is updated:
 * only an alarm for **today or tomorrow** is used; without one, or when the link is off, the target hour returns to your **default hour** (the last one you set by hand), e.g. 07:30 on days without an alarm;
 * nothing changes while a recovery is running.
 
-## 🔥 Heating automation
+</details>
 
-SmartHRT computes **when** to heat; it does not drive the heaters. One automation per room does it, created from the card with the blueprint included in the integration (`smarthrt_card/smarthrt_heating.yaml`, installed and updated by the integration).
+### 🔥 Heating automation
 
-1. On the card, open the **expert mode**, then press the **thermostat** button (administrators).
-2. Choose **SmartHRT automation**, **my own automation** or **no automation**. The choice is saved in the card (`automation:`).
-3. SmartHRT automation: pick the heaters (one or more: switch, pilot wire `select`, `climate`), the options, then **Create the automation**. The SmartHRT entities are filled in by the card.
-4. To correct it later: same button, change the values, **Update the automation**.
+SmartHRT computes **when** to heat; one automation per room drives the heaters. Created from the card (⚙ → **thermostat** button), it stops at the stop hour, heats at the recovery, and can preheat before the night or stop when a window is open.
 
-What the automation does (also the pattern to follow for your own automation):
+Its steps, its options, and how to write your own: [The heating automation](docs/heating-automation.md).
 
-```text
- stop − N     stop            heating_process    target     target + M
-   │ PREHEAT   │ STOP               │ RECOVERY     │ TARGET     │ STOP
-───●───────────●────── night ───────●──────────────●────────────●────→ time
-   → normal    → off                → boost        → normal     → off
-- HEATING normal & boost only if smart_heating = on
-- PREHEAT optional but recommended and follows adaptive mode = on
-- STOP (off) always apply while the automation is on
-- SmartHRT OFF (card or anything else) also disables the room automation (blueprint or your own): nothing heats nor stops
-- TIME offset can be set in the card (default N = 30 min, M = 5 min)
-- WINDOW (option) open for more than 5 min: off, no heating, learning paused until the end of the cycle
+<details>
+<summary>Orchestrator: YAML, evening, coming day</summary>
+
+```yaml
+type: custom:smarthrt-orchestrator-card
+toggles: [switch.fireplace]  # optional: your own switches
 ```
 
-* **PREHEAT** is for learning: the room starts the night in steady state, so SmartHRT learns RCth from a clean temperature decay.
-* **STOP after the target hour**: the room inertia keeps the temperature for a while. Turn it off if a heating schedule takes over during the day.
-* **Window contacts** (optional): choose one or more contacts and the delay (default 5 min) on the automation screen. When the window closes, heating resumes if the room should be heated at that time. A shorter opening changes nothing.
-* **Warnings** (expert mode): the automation button blinks red if SmartHRT is on and the room automation is off, orange in the opposite case. The automation screen warns when the preheat is longer than the heated period.
-* **Several rooms, presence modes** (work / home / away): the second blueprint, `smarthrt_orchestrator.yaml` (beta), switches the SmartHRT instances on and off with your mode selector. With the usual days of each mode and a return date (optional), each instance asks at its stop hour whether the day of its next target hour needs it: Sunday evening prepares Monday.
-* Only RECOVERY follows a SmartHRT state; the other steps follow the hours you set on the card.
-* `smarthrt_card.heating_now` (`stop` / `heat` / `resume` / `start_night`) applies a step at once, e.g. from a presence mode. Contract, event and a template for your own automation: [docs/heating-automation.md](docs/heating-automation.md).
+* **Nothing else to declare**: the mode, the return date and the evening switch are entities of the integration. With several orchestrators, the visual editor lists them (the first one by default).
+* **Evening**: only stop hours still to come are postponed. Normal hours come back at 05:00, or as soon as you switch it off. The button is grey when none of its rooms is on (e.g. while away).
+* **Coming day**: at its stop hour, each instance checks whether the day of its next target hour needs it: Sunday evening prepares Monday.
+
+</details>
+
+<details>
+<summary>YAML and all the options of the SmartHRT Card</summary>
+
+Add a card from the dashboard (**Add card → SmartHRT Card**) and pick the SmartHRT instance in the visual editor, or use YAML:
+
+```yaml
+grid_options:
+  columns: 6
+type: custom:smarthrt-card
+prefix: bathroom
+name: 🛁 Bathroom
+```
+
+| Parameter | Example | Description |
+| -------- | -------- | -------- |
+| `prefix:` | `living_room` | **REQUIRED**: the SmartHRT instance, as the start of its entity_ids (`sensor.living_room_…`). Set by the visual editor. Like `entity:` in Home Assistant cards: a SmartHRT device recreated with the same name is found again |
+| `device_id:` | *(2.0 configurations)* | Alternative to `prefix`: the SmartHRT device id. It changes when the device is recreated |
+| `name:` | `My Living Room` | **OPTIONAL**: title displayed on the card (Default: device name) |
+| `min_temp:` | `13` | **OPTIONAL**: minimum temperature on the arc (Default: 13) |
+| `max_temp:` | `26` | **OPTIONAL**: maximum temperature on the arc (Default: 26) |
+| `history_days:` | `10` | **OPTIONAL**: expert chart history in days (Default: 10) |
+| `alarm:` | `true` | **OPTIONAL**: show the ⏰ alarm link button (Default: true) |
+| `automation:` | `none` | **OPTIONAL**: forces the heating automation of the room, instead of the choice made from the card. `smarthrt`: the SmartHRT automation; `automation.my_heating`: your own automation; `none`: no automation |
+
+</details>
 
 ## 📝 Changelog
+
+**2.3.0** (beta):
+
+* 🏠 Orchestrator card, with the mode, the return date and the evening switch provided by the integration (service `set_modes`). Modes are shown by their emoji, or their first letter.
+* 💧 Fixed-duration recovery for a water heater, with the same card, usable by the orchestrator.
+* 📊 SmartHRT dashboard, generated by itself.
+* 🌡️ One `climate` entity per SmartHRT instance, for the default dashboard: its tile opens the card. The other SmartHRT entities are hidden once (they can be shown again).
+* 🌙 A SmartHRT instance switched on after its stop hour, by anything, still prepares its recovery; an added instance is followed without a restart.
+* ⚠ "Heaters to choose" or "Heating automation off" on the card and in the orchestrator; **+ Add a recovery** in the orchestrator; an instance created after its stop hour prepares its first night.
+* 📈 Expert mode: chart of the recoveries, the error of each night.
+* 🌍 Fixed: the first card of a page could keep a few labels in English.
 
 **2.2.0**:
 

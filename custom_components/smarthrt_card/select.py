@@ -1,4 +1,4 @@
-"""Select: which timestamp sensor (alarm) drives the target hour."""
+"""Selects: alarm driving the target hour (per link), house mode (orchestrator)."""
 
 from __future__ import annotations
 
@@ -10,14 +10,17 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import SmartHRTCardConfigEntry
-from .const import DOMAIN, SMARTHRT_DOMAIN, SOURCE_NONE
+from .const import DATA_HOUSE, DOMAIN, SMARTHRT_DOMAIN, SOURCE_NONE
 from .entity import SmartHRTCardEntity
+from .house import HouseEntity
 
 
 async def async_setup_entry(
     hass: HomeAssistant, entry: SmartHRTCardConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
     async_add_entities(AlarmSourceSelect(f) for f in entry.runtime_data.values())
+    if house := hass.data.get(DATA_HOUSE):
+        async_add_entities([HouseMode(house, "mode")])
 
 
 def _alarm_rank(hass: HomeAssistant, entity_id: str) -> int:
@@ -85,3 +88,22 @@ class AlarmSourceSelect(SmartHRTCardEntity, SelectEntity):
 
     async def async_select_option(self, option: str) -> None:
         await self.follower.async_set_source(option)
+
+
+class HouseMode(HouseEntity, SelectEntity):
+    _attr_icon = "mdi:home-account"
+
+    @property
+    def options(self) -> list[str]:
+        return self.house.modes
+
+    @property
+    def extra_state_attributes(self) -> dict[str, list[str] | None]:
+        return {"away": self.house.away}  # for the card
+
+    @property
+    def current_option(self) -> str:
+        return self.house.mode
+
+    async def async_select_option(self, option: str) -> None:
+        self.house.choose_mode(option)

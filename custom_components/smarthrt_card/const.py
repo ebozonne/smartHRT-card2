@@ -3,12 +3,15 @@
 from datetime import timedelta
 
 DOMAIN = "smarthrt_card"
+SIGNAL_ROOM_LINKS = f"{DOMAIN}_room_links_changed"  # automation of a room added, removed, on or off
 
 # SmartHRT (CorentinBarban/SmartHRT) anchors: entities are resolved through the
 # entity registry by unique_id = f"{config_entry_id}_{suffix}", never by entity_id
 # (entity_ids depend on the UI language).
 SMARTHRT_DOMAIN = "smarthrt"
 SMARTHRT_UID_TARGET_HOUR = "target_hour"  # time.<p>_heure_cible / _target_hour
+SMARTHRT_UID_SETPOINT = "setpoint"  # number.<p>_consigne
+SMARTHRT_UID_INTERIOR = "interior_temp"  # sensor.<p>_temperature_interieure
 SMARTHRT_UID_MACHINE_STATE = "state"  # sensor.<p>_etat_machine / _machine_state
 SMARTHRT_UID_STOP_HOUR = "recoverycalc_hour"  # time.<p>_heure_coupure_chauffage
 SMARTHRT_UID_ADAPTIVE_SWITCH = "adaptive_mode"  # switch.<p>_mode_adaptatif
@@ -47,6 +50,36 @@ ATTR_AUTOMATION = "automation"
 ATTR_ACTION = "action"
 # resume = heat only between the target hour and the stop hour (day-time arrival)
 COMMAND_ACTIONS = ("stop", "heat", "resume", "start_night")
+
+# House mode and return date (orchestrator): {"modes": [...], "mode": str,
+#                                             "return_date": "YYYY-MM-DD"|None, "auto": bool,
+#   "evening": [<smarthrt entry_id>, ...], "evening_hours": {<smarthrt entry_id>: normal stop hour},
+#   "evening_end": ISO datetime|None, "evening_enabled": bool,
+#   "away": [absence modes, the permanent one first; one missing from "modes" is disabled]|None}
+OPT_HOUSE = "house"
+HOUSE_ID = "house"  # device identifier
+DATA_HOUSE = f"{DOMAIN}_house"
+ORCHESTRATOR_PATH = "smarthrt_card/smarthrt_orchestrator.yaml"
+SERVICE_SET_MODES = "set_modes"
+ATTR_MODES = "modes"
+ATTR_MODE = "mode"
+ATTR_RETURN_DATE = "return_date"
+ATTR_EVENING = "evening"
+ATTR_EVENING_ENABLED = "evening_enabled"
+ATTR_AWAY = "away"
+
+# Instances whose entities were already hidden (tidy.py): [<smarthrt entry_id>, <subentry_id>, "own"]
+OPT_TIDIED = "tidied"
+
+# Fixed-duration recovery (fixed.py): one config subentry each, with its state.
+SUBENTRY_FIXED = "fixed_recovery"
+DATA_FIXED = f"{DOMAIN}_fixed"  # {subentry_id: FixedRecovery}
+SERVICE_ADD_FIXED = "add_fixed_recovery"
+CONF_HEATER = "heater"
+CONF_TARGET_HOUR = "target_hour"
+CONF_DURATION = "duration"  # minutes
+CONF_ENABLED = "enabled"
+CONF_HEATING = "heating"
 
 # Service called by the card's ⏰ button.
 SERVICE_LINK_ALARM = "link_alarm"

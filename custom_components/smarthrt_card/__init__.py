@@ -7,7 +7,13 @@ Companion of the SmartHRT integration (CorentinBarban/SmartHRT):
   a select (which phone), which keeps that instance's target hour on the phone's
   next alarm.
 
-Nothing is created per SmartHRT instance until the user asks for it. Links are stored
+- runs the fixed-duration recoveries (fixed.py: water heater...), added by the user on the
+  integration page (config subentries), without any automation.
+
+- adds one climate entity per SmartHRT instance (climate.py) for the default dashboards, and
+  hides the ~30 SmartHRT entities behind it (tidy.py).
+
+No device is created per SmartHRT instance until the user asks for it. Links are stored
 in the config entry options; deleting the link device removes the link.
 """
 
@@ -16,13 +22,14 @@ from __future__ import annotations
 import hashlib
 import logging
 from pathlib import Path
+from types import MappingProxyType
 
 import voluptuous as vol
 
 from homeassistant.components.frontend import add_extra_js_url, remove_extra_js_url
 from homeassistant.components.http import StaticPathConfig
-from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import Platform
+from homeassistant.config_entries import ConfigEntry, ConfigSubentry
+from homeassistant.const import CONF_NAME, Platform
 from homeassistant.core import (
     HomeAssistant,
     ServiceCall,
@@ -37,29 +44,52 @@ from homeassistant.helpers import device_registry as dr
 from .const import (
     ATTR_ACTION,
     ATTR_AUTOMATION,
+    ATTR_AWAY,
+    ATTR_EVENING,
+    ATTR_EVENING_ENABLED,
+    ATTR_MODE,
+    ATTR_MODES,
+    ATTR_RETURN_DATE,
     ATTR_TARGET_ENTITY,
+    CONF_DURATION,
+    CONF_HEATER,
+    CONF_HEATING,
+    CONF_TARGET_HOUR,
     COMMAND_ACTIONS,
+    DATA_FIXED,
+    DATA_HOUSE,
     DOMAIN,
     FRONTEND_MODULE,
     FRONTEND_URL,
+    HOUSE_ID,
     OPT_AUTOMATIONS,
+    OPT_HOUSE,
     OPT_LEARNING_PAUSED,
     OPT_LINKS,
+    SERVICE_ADD_FIXED,
     SERVICE_CYCLE_DAYS,
     SERVICE_HEATING_NOW,
     SERVICE_LINK_ALARM,
     SERVICE_LINK_AUTOMATION,
     SERVICE_PAUSE_LEARNING,
+    SERVICE_SET_MODES,
     SMARTHRT_DOMAIN,
     SMARTHRT_UID_TARGET_HOUR,
+    SUBENTRY_FIXED,
 )
+from .fixed import FixedRecovery
+from .fixed_logic import MAX_MINUTES, MIN_MINUTES
 from .follower import AlarmFollower
+from .house import House, async_register_websocket
 from .legacy import async_setup_legacy_check
 from .room_link import RoomLinks
+from .tidy import async_tidy_own, async_untidy
 
 _LOGGER = logging.getLogger(__name__)
 
-PLATFORMS = [Platform.SWITCH, Platform.SELECT]
+PLATFORMS = [
+    Platform.SWITCH, Platform.SELECT, Platform.DATE, Platform.TIME, Platform.NUMBER, Platform.CLIMATE,
+]
 
 type SmartHRTCardConfigEntry = ConfigEntry[dict[str, AlarmFollower]]
 
@@ -75,25 +105,44 @@ HEATING_NOW_SCHEMA = vol.Schema({
 PAUSE_LEARNING_SCHEMA = vol.Schema({vol.Required(ATTR_TARGET_ENTITY): cv.entity_ids})
 CYCLE_DAYS_SCHEMA = vol.Schema({vol.Required(ATTR_TARGET_ENTITY): cv.entity_ids})
 
+ADD_FIXED_SCHEMA = vol.Schema({
+    vol.Required(CONF_NAME): vol.All(cv.string, vol.Strip, vol.Length(min=1)),
+    vol.Required(CONF_HEATER): cv.entity_domain(["switch", "input_boolean"]),
+    vol.Required(CONF_TARGET_HOUR): cv.time,
+    vol.Required(CONF_DURATION): vol.All(vol.Coerce(int), vol.Range(min=MIN_MINUTES, max=MAX_MINUTES)),
+})
+
+SET_MODES_SCHEMA = vol.Schema({
+    vol.Required(ATTR_MODES): vol.All(
+        cv.ensure_list, [vol.All(cv.string, vol.Strip, vol.Length(min=1))], vol.Length(min=1), vol.Unique()
+    ),
+    vol.Optional(ATTR_MODE): cv.string,
+    vol.Optional(ATTR_RETURN_DATE): cv.date,
+    vol.Optional(ATTR_EVENING): cv.entity_ids,
+    vol.Optional(ATTR_EVENING_ENABLED): cv.boolean,
+    vol.Optional(ATTR_AWAY): vol.All(cv.ensure_list, [cv.string]),
+})
+
 
 async def _async_register_frontend(hass: HomeAssistant) -> None:
     """Serve frontend/ and load the card module on every frontend page.
 
-    The module URL carries a hash of the card file, so browsers fetch the new card
+    The module URL carries a hash of the card files, so browsers fetch the new card
     after an update (no manual Lovelace resource, no ?v= to bump). The hash is
     recomputed at each setup of the entry: after copying a new card file, reloading
     the SmartHRT Card integration is enough (no Home Assistant restart), then a page
     reload picks the new URL.
     """
     folder = Path(__file__).parent / "frontend"
-    card = folder / FRONTEND_MODULE
     if not hass.data.get(f"{DOMAIN}_static"):
         hass.data[f"{DOMAIN}_static"] = True
         await hass.http.async_register_static_paths(
             [StaticPathConfig(FRONTEND_URL, str(folder), cache_headers=False)]
         )
     digest = await hass.async_add_executor_job(
-        lambda: hashlib.sha256(card.read_bytes()).hexdigest()[:12]
+        lambda: hashlib.sha256(
+            b"".join(f.read_bytes() for f in sorted(folder.glob("*.js")))
+        ).hexdigest()[:12]
     )
     url = f"{FRONTEND_URL}/{FRONTEND_MODULE}?v={digest}"
     old = hass.data.get(f"{DOMAIN}_js_url")
@@ -136,6 +185,40 @@ async def _async_install_blueprints(hass: HomeAssistant) -> None:
         await hass.services.async_call("automation", "reload", blocking=False)
 
 
+def _fixed_signature(entry: ConfigEntry) -> dict[str, tuple[str, str]]:
+    return {sid: (sub.title, sub.data[CONF_HEATER]) for sid, sub in entry.subentries.items()}
+
+
+def _setup_fixed(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Fixed-duration recoveries; the entry is reloaded when one is added, changed or removed."""
+    recoveries: dict[str, FixedRecovery] = {}
+    for sid, sub in entry.subentries.items():
+        @callback
+        def persist(data: dict, sid: str = sid) -> None:
+            if current := entry.subentries.get(sid):
+                hass.config_entries.async_update_subentry(entry, current, data=data)
+
+        recoveries[sid] = FixedRecovery(hass, sid, sub.title, dict(sub.data), persist)
+    hass.data[DATA_FIXED] = recoveries
+    signature = _fixed_signature(entry)
+
+    async def updated(hass: HomeAssistant, entry: ConfigEntry) -> None:
+        now = _fixed_signature(entry)
+        if now == signature:
+            return  # hour, duration or on/off: already applied
+        for sid, recovery in recoveries.items():
+            recovery.async_stop()
+            # Removed, or another heater chosen: the previous one is not left on
+            if recovery.heating and now.get(sid, ("", ""))[1] != recovery.heater:
+                await hass.services.async_call("homeassistant", "turn_off", {"entity_id": recovery.heater})
+                if sid in now:
+                    sub = entry.subentries[sid]
+                    hass.config_entries.async_update_subentry(entry, sub, data={**sub.data, CONF_HEATING: False})
+        hass.config_entries.async_schedule_reload(entry.entry_id)
+
+    entry.async_on_unload(entry.add_update_listener(updated))
+
+
 def _links(entry: ConfigEntry) -> dict[str, dict]:
     return dict(entry.options.get(OPT_LINKS, {}))
 
@@ -167,10 +250,28 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartHRTCardConfigEntry)
         )
     entry.runtime_data = followers
 
+    @callback
+    def persist_house(data: dict) -> None:
+        hass.config_entries.async_update_entry(entry, options={**entry.options, OPT_HOUSE: data})
+
+    # House mode and return date: only once created from the orchestrator card
+    house = House(hass, entry.options[OPT_HOUSE], persist_house) if OPT_HOUSE in entry.options else None
+    hass.data[DATA_HOUSE] = house
+
+    _setup_fixed(hass, entry)
+    async_register_websocket(hass)
+
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    async_tidy_own(hass, entry, hass.data[DATA_FIXED])
+    for recovery in hass.data[DATA_FIXED].values():
+        recovery.async_start()
+        entry.async_on_unload(recovery.async_stop)
     for follower in followers.values():
         follower.async_start()
         entry.async_on_unload(follower.async_stop)
+    if house:
+        house.async_start()
+        entry.async_on_unload(house.async_stop)
 
     # Repairs issue while the old smartHRT-card dashboard plugin is still installed
     for unsub in async_setup_legacy_check(hass):
@@ -224,7 +325,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartHRTCardConfigEntry)
     entry.async_on_unload(room_links.async_stop)
 
     async def link_automation(call: ServiceCall) -> None:
-        """Card option `automation`: the room heating automation (empty = blueprint one)."""
+        """The room heating automation (empty = blueprint one, "none" = no automation on purpose)."""
         try:
             await hass.data[f"{DOMAIN}_room_links"].async_link(
                 call.data[ATTR_TARGET_ENTITY], call.data.get(ATTR_AUTOMATION)
@@ -254,10 +355,51 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartHRTCardConfigEntry)
         """Day each instance is working for: next target day at night, else today."""
         links = hass.data[f"{DOMAIN}_room_links"]
         return {"days": {
-            target: links.cycle_day(sid) for target in call.data[ATTR_TARGET_ENTITY]
-            if (sid := links.entry_of(target))
+            target: day for target in call.data[ATTR_TARGET_ENTITY] if (day := links.day_of(target))
         }}
 
+    async def set_modes(call: ServiceCall) -> None:
+        """Create the mode, return date and evening entities, or change the modes / evening."""
+        modes = call.data[ATTR_MODES]
+        house: House | None = hass.data.get(DATA_HOUSE)
+        mode = call.data.get(ATTR_MODE) or (house.mode if house else modes[0])
+        if mode not in modes:  # another mode would be applied without being chosen
+            raise ServiceValidationError(f"The current mode ({mode}) is not in the list")
+        evening = None
+        if ATTR_EVENING in call.data:
+            links = hass.data[f"{DOMAIN}_room_links"]
+            evening = [links.entry_of(target) for target in call.data[ATTR_EVENING]]
+            if None in evening:
+                raise ServiceValidationError("evening: SmartHRT entities only")
+        if house:
+            enabled = call.data.get(ATTR_EVENING_ENABLED)
+            if enabled is False and house.evening_hours:
+                await house.async_evening_off()
+            house.update_modes(modes, mode, evening, enabled, call.data.get(ATTR_AWAY))
+            return
+        back = call.data.get(ATTR_RETURN_DATE)
+        data = {"modes": modes, "mode": mode, "return_date": back.isoformat() if back else None, "auto": back is None, "evening": evening or [],
+                "evening_enabled": call.data.get(ATTR_EVENING_ENABLED, True), "away": call.data.get(ATTR_AWAY)}
+        hass.config_entries.async_update_entry(entry, options={**entry.options, OPT_HOUSE: data})
+        await hass.config_entries.async_reload(entry.entry_id)
+
+    async def add_fixed(call: ServiceCall) -> None:
+        """Same as "Add a fixed-duration recovery" on the integration page."""
+        heater = call.data[CONF_HEATER]
+        if any(sub.data[CONF_HEATER] == heater for sub in entry.subentries.values()):
+            raise ServiceValidationError(f"{heater} already has a fixed-duration recovery")
+        data = {
+            CONF_HEATER: heater, CONF_TARGET_HOUR: call.data[CONF_TARGET_HOUR].isoformat(),
+            CONF_DURATION: call.data[CONF_DURATION],
+        }
+        hass.config_entries.async_add_subentry(entry, ConfigSubentry(
+            data=MappingProxyType(data), subentry_type=SUBENTRY_FIXED, title=call.data[CONF_NAME], unique_id=None,
+        ))
+
+    if not hass.services.has_service(DOMAIN, SERVICE_ADD_FIXED):
+        hass.services.async_register(DOMAIN, SERVICE_ADD_FIXED, add_fixed, schema=ADD_FIXED_SCHEMA)
+    if not hass.services.has_service(DOMAIN, SERVICE_SET_MODES):
+        hass.services.async_register(DOMAIN, SERVICE_SET_MODES, set_modes, schema=SET_MODES_SCHEMA)
     if not hass.services.has_service(DOMAIN, SERVICE_CYCLE_DAYS):
         hass.services.async_register(
             DOMAIN, SERVICE_CYCLE_DAYS, cycle_days, schema=CYCLE_DAYS_SCHEMA,
@@ -283,18 +425,30 @@ async def async_unload_entry(hass: HomeAssistant, entry: SmartHRTCardConfigEntry
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    async_untidy(hass)
     hass.services.async_remove(DOMAIN, SERVICE_LINK_ALARM)
     hass.services.async_remove(DOMAIN, SERVICE_LINK_AUTOMATION)
     hass.services.async_remove(DOMAIN, SERVICE_HEATING_NOW)
     hass.services.async_remove(DOMAIN, SERVICE_PAUSE_LEARNING)
     hass.services.async_remove(DOMAIN, SERVICE_CYCLE_DAYS)
+    hass.services.async_remove(DOMAIN, SERVICE_SET_MODES)
+    hass.services.async_remove(DOMAIN, SERVICE_ADD_FIXED)
 
 
 async def async_remove_config_entry_device(
     hass: HomeAssistant, entry: SmartHRTCardConfigEntry, device: dr.DeviceEntry
 ) -> bool:
-    """Deleting a "SmartHRT alarm <room>" device removes that alarm link."""
+    """Deleting a "SmartHRT alarm <room>" device removes that alarm link, deleting the house
+    device removes the mode, the return date and the evening switch."""
     sids = [ident[1] for ident in device.identifiers if ident[0] == DOMAIN]
+    if HOUSE_ID in sids:
+        if house := hass.data.pop(DATA_HOUSE, None):
+            house.async_stop()
+        options = {k: v for k, v in entry.options.items() if k != OPT_HOUSE}
+        hass.config_entries.async_update_entry(entry, options=options)
+        return True
+    if any(sid in entry.subentries for sid in sids):
+        return False  # a fixed-duration recovery is deleted on the integration page
     links = _links(entry)
     for sid in sids:
         links.pop(sid, None)

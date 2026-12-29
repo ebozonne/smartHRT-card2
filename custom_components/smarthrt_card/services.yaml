@@ -51,3 +51,59 @@ cycle_days:
         entity:
           integration: smarthrt
           multiple: true
+set_modes:
+  fields:
+    modes:
+      required: true
+      example: '["🏢 WORK", "🏠 HOME", "✈️ AWAY"]'
+      selector:
+        text:
+          multiple: true
+    mode:
+      required: false
+      selector:
+        text:
+    return_date:
+      required: false
+      selector:
+        date:
+    evening:
+      required: false
+      selector:
+        entity:
+          integration: smarthrt
+          domain: switch
+          multiple: true
+    evening_enabled:
+      required: false
+      selector:
+        boolean:
+    away:
+      required: false
+      example: '["✈️ AWAY"]'
+      selector:
+        text:
+          multiple: true
+add_fixed_recovery:
+  fields:
+    name:
+      required: true
+      selector:
+        text:
+    heater:
+      required: true
+      selector:
+        entity:
+          domain: [switch, input_boolean]
+    target_hour:
+      required: true
+      selector:
+        time:
+    duration:
+      required: true
+      selector:
+        number:
+          min: 5
+          max: 720
+          unit_of_measurement: min
+          mode: box

@@ -19,6 +19,7 @@ from .follower import AlarmFollower
 class SmartHRTCardEntity(Entity):
     _attr_has_entity_name = True
     _attr_should_poll = False
+    _attr_entity_registry_visible_default = False  # shown by the card
 
     def __init__(self, follower: AlarmFollower, key: str) -> None:
         self.follower = follower

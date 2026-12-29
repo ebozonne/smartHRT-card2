@@ -11,15 +11,58 @@
       "no_smarthrt": "No SmartHRT instance found. Install and configure SmartHRT first."
     }
   },
+  "config_subentries": {
+    "fixed_recovery": {
+      "entry_type": "Fixed-duration recovery",
+      "initiate_flow": {
+        "user": "Add a fixed-duration recovery",
+        "reconfigure": "Change name or heater"
+      },
+      "step": {
+        "user": {
+          "title": "Fixed-duration recovery",
+          "description": "For a heater without temperature control, e.g. a water heater: it heats for a fixed time, up to the target hour. No learning, no automation.",
+          "data": {
+            "name": "Name",
+            "heater": "Heater",
+            "target_hour": "Target hour",
+            "duration": "Heating duration"
+          },
+          "data_description": {
+            "heater": "The switch to turn on. If it drops while heating, it is switched on again."
+          }
+        },
+        "reconfigure": {
+          "title": "Fixed-duration recovery",
+          "data": {
+            "name": "Name",
+            "heater": "Heater"
+          },
+          "data_description": {
+            "heater": "The switch to turn on. If it drops while heating, it is switched on again."
+          }
+        }
+      },
+      "abort": {
+        "reconfigure_successful": "Recovery updated."
+      }
+    }
+  },
   "device": {
     "alarm_link": {
       "name": "SmartHRT alarm {room}"
+    },
+    "house": {
+      "name": "SmartHRT home"
     }
   },
   "entity": {
     "switch": {
       "follow_alarm": {
         "name": "Target follows alarm"
+      },
+      "house_evening": {
+        "name": "Evening"
       }
     },
     "select": {
@@ -28,6 +71,24 @@
         "state": {
           "none": "None"
         }
+      },
+      "house_mode": {
+        "name": "Mode"
+      }
+    },
+    "date": {
+      "house_return_date": {
+        "name": "Return to the typical week"
+      }
+    },
+    "time": {
+      "fixed_target_hour": {
+        "name": "Target hour"
+      }
+    },
+    "number": {
+      "fixed_duration": {
+        "name": "Heating duration"
       }
     }
   },
@@ -89,12 +150,69 @@
           "description": "One entity of each SmartHRT instance."
         }
       }
+    },
+    "set_modes": {
+      "name": "Set modes",
+      "description": "Creates the house mode and return date entities of the orchestrator, or changes the list of modes.",
+      "fields": {
+        "modes": {
+          "name": "Modes",
+          "description": "Names of the modes."
+        },
+        "mode": {
+          "name": "Current mode",
+          "description": "Name of the current mode in the new list (needed if it is renamed)."
+        },
+        "return_date": {
+          "name": "Return date",
+          "description": "First day that follows the typical week again. Only used at creation."
+        },
+        "evening": {
+          "name": "Evening",
+          "description": "One entity of each SmartHRT instance whose stop hour the evening switch postpones to 23:59."
+        },
+        "evening_enabled": {
+          "name": "Evening enabled",
+          "description": "Off: the evening button is hidden and does nothing, the chosen instances are kept."
+        },
+        "away": {
+          "name": "Absences",
+          "description": "Modes that last until the return date, the permanent one first. One missing from the modes is disabled."
+        }
+      }
+    },
+    "add_fixed_recovery": {
+      "name": "Add a fixed-duration recovery",
+      "description": "For a heater without temperature control, e.g. a water heater: it heats for a fixed time, up to the target hour. No learning, no automation.",
+      "fields": {
+        "name": {
+          "name": "Name",
+          "description": "Name."
+        },
+        "heater": {
+          "name": "Heater",
+          "description": "The switch to turn on. If it drops while heating, it is switched on again."
+        },
+        "target_hour": {
+          "name": "Target hour",
+          "description": "Target hour."
+        },
+        "duration": {
+          "name": "Heating duration",
+          "description": "Heating duration."
+        }
+      }
     }
   },
   "issues": {
     "legacy_plugin_installed": {
       "title": "The old SmartHRT Card dashboard plugin is still installed",
-      "description": "The SmartHRT Card integration now provides the card. The old \"SmartHRT Card\" dashboard plugin is no longer needed and may load an outdated card.\n\nIn HACS, open the \"SmartHRT Card\" dashboard plugin (\"Learn more\" button), then ⋮ → Remove, and reload the page. Your dashboards keep working unchanged."
+      "description": "The SmartHRT Card integration now provides the card. The old \"SmartHRT Card\" dashboard plugin is no longer needed and may load an outdated card.\n\nIn the Marketplace, open the \"SmartHRT Card\" dashboard plugin (\"Learn more\" button), then ⋮ → Uninstall, and reload the page. Your dashboards keep working unchanged."
+    }
+  },
+  "exceptions": {
+    "no_evening": {
+      "message": "No stop hour to postpone this evening: choose the SmartHRT instances in the settings of the orchestrator card, or their stop hour is already over."
     }
   }
 }
