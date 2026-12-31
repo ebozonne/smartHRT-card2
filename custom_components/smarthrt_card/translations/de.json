@@ -3,12 +3,15 @@
     "step": {
       "user": {
         "title": "SmartHRT Card",
-        "description": "Stellt die SmartHRT-Karte bereit. Eine Weckerverknüpfung (die Zielzeit folgt dem nächsten Wecker eines Telefons) wird Raum für Raum über die ⏰-Schaltfläche der Karte erstellt."
+        "description": "Stellt die SmartHRT-Karten, die Heizungsautomatisierungen und ein fertiges Dashboard bereit. In diesem Schritt ändert sich bei Ihnen nichts."
       }
     },
     "abort": {
-      "already_configured": "SmartHRT Card ist bereits eingerichtet.",
-      "no_smarthrt": "Keine SmartHRT-Instanz gefunden. Bitte zuerst SmartHRT installieren und einrichten."
+      "already_configured": "SmartHRT Card ist bereits eingerichtet."
+    },
+    "create_entry": {
+      "default": "**Weiter:** [Dashboards]({dashboards}) öffnen → **Dashboard hinzufügen** → **SmartHRT**. Dort wartet eine Karte pro Aufheizung: ⚠ verbindet ihre Heizkörper.",
+      "no_smarthrt": "**Weiter:** [SmartHRT hinzufügen]({add_smarthrt}), einmal pro Raum, dann [Dashboards]({dashboards}) öffnen → **Dashboard hinzufügen** → **SmartHRT**.\n\nSmartHRT nicht gefunden? Zuerst über den Marketplace installieren: github.com/CorentinBarban/SmartHRT.\n\nNur ein Warmwasserbereiter? [SmartHRT Card]({card}) → **Aufheizen mit fester Dauer hinzufügen**."
     }
   },
   "config_subentries": {
@@ -121,11 +124,15 @@
         },
         "evening": {
           "name": "Abend",
-          "description": "Eine Entität jeder SmartHRT-Instanz, deren Abschaltung der Schalter Abend auf 23:59 verschiebt."
+          "description": "Eine Entität jeder SmartHRT-Instanz, deren Abschaltung der Schalter Abend auf die Abschaltzeit des Abends verschiebt."
         },
         "evening_enabled": {
           "name": "Abend aktiviert",
           "description": "Aus: Die Abend-Taste ist ausgeblendet und ohne Wirkung, die gewählten Instanzen bleiben erhalten."
+        },
+        "evening_stop": {
+          "name": "Abschaltzeit des Abends",
+          "description": "Verschobene Abschaltung, bis zum nächsten Morgen (Standard 23:59). Ein laufender Abend folgt ihr."
         },
         "away": {
           "name": "Abwesenheiten",

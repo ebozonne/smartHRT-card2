@@ -7,7 +7,7 @@ The return date is the first day that follows the typical week again.
 from __future__ import annotations
 
 from collections import Counter
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 Week = list[str | None]
 
@@ -15,20 +15,40 @@ Week = list[str | None]
 AWAY_DAYS = 7
 
 
-# Evening: stop hours postponed to EVENING_STOP, back to normal at EVENING_END_HOUR
-EVENING_STOP = "23:59:00"
-EVENING_END_HOUR = 5
+# Evening: stop hours postponed to an hour chosen in the settings, back to normal EVENING_MARGIN
+# later, once this stop is done
+EVENING_STOP = "23:59:00"  # default
+EVENING_MARGIN = timedelta(minutes=6)
 
 
-def can_postpone(now: str, target: str | None, stop: str | None) -> bool:
-    """Stop hour still to come today and ending the day (not a stop after midnight nor in the
-    morning, which 23:59 would not postpone). Hours are "HH:MM:SS"."""
-    return target is not None and stop is not None and target < stop and now < stop < EVENING_STOP
+def _until(start: str, end: str) -> int:
+    """Seconds from an hour to the next occurrence of another one ("HH:MM:SS")."""
+    a, b = (sum(int(x) * k for x, k in zip(h.split(":"), (3600, 60, 1))) for h in (start, end))
+    return (b - a) % 86400
 
 
-def missed_stop(now: str, stop: str) -> bool:
+def can_postpone(now: str, target: str | None, stop: str | None, until: str) -> bool:
+    """The normal stop hour comes first, then the postponed one, then the next target hour."""
+    if target is None or stop is None:
+        return False
+    return 0 < _until(now, stop) < _until(now, until) and _until(stop, until) < _until(stop, target)
+
+
+def before_target(now: str, target: str | None, until: str) -> bool:
+    """Evening already on: it can still be moved to this hour."""
+    return target is not None and 0 < _until(now, until) < _until(now, target)
+
+
+def missed_stop(now: str, stop: str, until: str) -> bool:
     """Evening ended by hand after the normal stop hour: this stop has to be applied now."""
-    return stop <= now < EVENING_STOP
+    return _until(stop, now) < _until(stop, until)
+
+
+def evening_end(now: datetime, until: str) -> datetime:
+    """When the normal stop hours come back: just after the next occurrence of the postponed stop."""
+    hour, minute = int(until[:2]), int(until[3:5])
+    stop = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
+    return (stop if stop > now else stop + timedelta(days=1)) + EVENING_MARGIN
 
 
 def next_change(week: Week, today: date, mode: str | None) -> date | None:

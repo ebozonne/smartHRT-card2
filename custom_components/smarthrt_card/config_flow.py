@@ -27,6 +27,13 @@ from .const import (
 )
 from .fixed_logic import MAX_MINUTES, MIN_MINUTES, STEP_MINUTES
 
+# Links of the last screen
+NEXT_STEPS = {
+    "add_smarthrt": "/config/integrations/dashboard/add?domain=smarthrt",
+    "dashboards": "/config/lovelace/dashboards",
+    "card": "/config/integrations/integration/smarthrt_card",
+}
+
 HEATER_FIELDS = {
     vol.Required(CONF_NAME): selector.TextSelector(),
     vol.Required(CONF_HEATER): selector.EntitySelector(
@@ -56,10 +63,13 @@ class SmartHRTCardConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         await self.async_set_unique_id(DOMAIN)
         self._abort_if_unique_id_configured()
-        if not self.hass.config_entries.async_entries(SMARTHRT_DOMAIN):
-            return self.async_abort(reason="no_smarthrt")
         if user_input is not None:
-            return self.async_create_entry(title="SmartHRT Card", data={})
+            # Any order works, and a water heater needs no SmartHRT: the last screen says what is next
+            ready = bool(self.hass.config_entries.async_entries(SMARTHRT_DOMAIN))
+            return self.async_create_entry(
+                title="SmartHRT Card", data={}, description="default" if ready else "no_smarthrt",
+                description_placeholders=NEXT_STEPS,
+            )
         return self.async_show_form(step_id="user")
 
 

@@ -42,7 +42,7 @@ Stores only on change. Called by the card; useful in YAML for a room without a c
 | Field | Required | Value |
 |-------|----------|-------|
 | `target_entity` | yes | one or more entities of SmartHRT instances |
-| `action` | yes | `stop`, `heat`, `resume` (= `heat` only between the target hour and the heating stop hour of the instance, else nothing), or `start_night` (only between the stop hour and the target hour: starts a new SmartHRT night cycle; no event, no heater involved) |
+| `action` | yes | `stop`, `heat`, `resume` (= `heat` only between the target hour and the heating stop hour of the instance, else nothing), or `start_night` (only between the stop hour and the target hour: starts a new SmartHRT night cycle; no event, no heater involved), or `stop_recovery` (only while a recovery is heating: `smarthrt.end_recovery`, which learns RPth, then `stop`). On a fixed-duration recovery: stops the heating in progress, the next one takes place as usual |
 
 Fires the event below if the room automation exists and is **on** (if the smart switch was just switched on, waits up to 3 s for the sync to enable it), then waits (10 s max) until the automation has no run in progress, so a caller can switch SmartHRT off right after:
 

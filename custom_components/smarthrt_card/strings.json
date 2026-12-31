@@ -3,12 +3,15 @@
     "step": {
       "user": {
         "title": "SmartHRT Card",
-        "description": "Serves the SmartHRT card. An alarm link (target hour follows a phone's next alarm) is created from the card's ⏰ button, room by room."
+        "description": "Provides the SmartHRT cards, the heating automations and a ready-made dashboard. Nothing in your home changes at this step."
       }
     },
     "abort": {
-      "already_configured": "SmartHRT Card is already configured.",
-      "no_smarthrt": "No SmartHRT instance found. Install and configure SmartHRT first."
+      "already_configured": "SmartHRT Card is already configured."
+    },
+    "create_entry": {
+      "default": "**Next:** open [Dashboards]({dashboards}) → **Add dashboard** → **SmartHRT**. One card per recovery is waiting for you there: ⚠ *Heaters to choose* connects its heaters.",
+      "no_smarthrt": "**Next:** [add SmartHRT]({add_smarthrt}), once per room, then open [Dashboards]({dashboards}) → **Add dashboard** → **SmartHRT**.\n\nSmartHRT not found? Install it first from the Marketplace: github.com/CorentinBarban/SmartHRT.\n\nOnly a water heater? [SmartHRT Card]({card}) → **Add a fixed-duration recovery**."
     }
   },
   "config_subentries": {
@@ -127,7 +130,7 @@
         },
         "action": {
           "name": "Action",
-          "description": "stop, heat, resume (heat only between the target hour and the heating stop hour) or start_night (new SmartHRT night cycle, only between the stop hour and the target hour)."
+          "description": "stop, heat, resume (heat only between the target hour and the heating stop hour), start_night (new SmartHRT night cycle, only between the stop hour and the target hour) or stop_recovery (end the recovery in progress, learn RPth from it, then stop the heaters)."
         }
       }
     },
@@ -169,11 +172,15 @@
         },
         "evening": {
           "name": "Evening",
-          "description": "One entity of each SmartHRT instance whose stop hour the evening switch postpones to 23:59."
+          "description": "One entity of each SmartHRT instance whose stop hour the evening switch postpones to the evening stop hour."
         },
         "evening_enabled": {
           "name": "Evening enabled",
           "description": "Off: the evening button is hidden and does nothing, the chosen instances are kept."
+        },
+        "evening_stop": {
+          "name": "Evening stop hour",
+          "description": "Postponed stop hour, up to the next morning (23:59 by default). An evening in progress follows it."
         },
         "away": {
           "name": "Absences",

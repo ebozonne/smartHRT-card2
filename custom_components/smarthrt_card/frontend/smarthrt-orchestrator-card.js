@@ -2,7 +2,7 @@
  * SmartHRT Orchestrator Card — modes, return date and typical week of the heating.
  * Loaded by smarthrt-card.js (SmartHRT Card integration), no Lovelace resource to add.
  * Front: slider with one position per mode, return date, evening, optional toggles.
- * ⚙ (administrators): typical week and SmartHRT instances of each mode; creates or
+ * ⚙ (administrators): one day at a time, what heats on that day; also absences and evening; creates or
  * updates the automation based on the blueprint smarthrt_card/smarthrt_orchestrator.yaml.
  * The mode, the return date and the evening switch are entities of the integration, created from ⚙.
  *
@@ -17,6 +17,8 @@ const BLUEPRINT = 'smarthrt_card/smarthrt_orchestrator.yaml';
 const NEW_ID = 'smarthrt_orchestrator';
 const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 const MAX_MODES = 4; // modes of the blueprint
+// Evening: hours proposed for the postponed stop, from 21:00 to 06:00 (23:59 rather than midnight: still the same day)
+const EVENING_HOURS = Array.from({ length: 19 }, (_, i) => (21 * 60 + i * 30) % 1440).map((m) => (m ? `${String(Math.floor(m / 60)).padStart(2, '0')}:${m % 60 ? '30' : '00'}` : '23:59'));
 // Home Assistant's own assistants: nothing is configured twice
 const ADD = { add_smarthrt: '/config/integrations/dashboard/add?domain=smarthrt', add_fixed: '/config/integrations/integration/smarthrt_card' };
 const FIX = { no_automation: 'fix_heaters', no_heater: 'fix_heaters', automation_off: 'fix_off' }; // `heating` attribute of a climate entity
@@ -25,7 +27,7 @@ const COLORS = ['var(--primary-color)', 'var(--success-color, #43a047)', 'var(--
 const TEXT = {
   en: {
     orchestrator: 'Orchestrator',
-    days_left: 'Days left after today', back: 'Typical week from', less: 'One day less', more: 'One day more', pick: 'Choose the date',
+    days_left: 'Days left after today', back: 'Typical week from', mode_from: '{mode} from', use_helper: 'Use an existing mode selector', less: 'One day less', more: 'One day more', pick: 'Choose the date',
     settings: 'Settings', setup: 'Open ⚙ to choose the modes and the SmartHRT instances.', ask_admin: 'Not configured: ask an administrator.',
     disabled: 'The orchestrator automation is off: modes do not control the heating.', unavailable: 'Mode selector unavailable',
     mode_entity: 'Mode selector', return_date: 'Date of return to the typical week (optional)', toggles: 'Extra buttons (optional)', name: 'Title (optional)',
@@ -34,14 +36,15 @@ const TEXT = {
     saved: 'Saved. Applied at the next mode change or stop hour.', error: 'Error:', too_many: 'Four modes at most can have days or SmartHRT instances.',
     no_blueprint: 'Blueprint not found: reload the SmartHRT Card integration.', no_smarthrt: 'No SmartHRT instance found.', unknown: 'not in the mode selector',
     create_modes: 'Create the modes', builtin: 'Use the built-in entities', builtin_help: 'The mode and the return date become entities of the integration: no helper needed.', add_mode: 'Add a mode', remove_mode: 'Remove this mode', mode_name: 'Name of the mode', builtin_failed: 'Built-in entities not created: ', default_modes: '🏢 WORK|🏠 HOME|✈️ AWAY', new_mode: 'New mode',
-    evening: 'Evening', evening_help: 'Stop hour postponed to 23:59 for these SmartHRT instances, until the next morning.',
+    evening: 'Evening', evening_help: 'Stop hour temporarily postponed to {t} for these SmartHRT instances.', evening_to: 'temporarily until', evening_stop: 'Stop hour postponed to',
     absences: 'Absences', until_back: 'until the return date', absence_help: 'An absence is never a day of the typical week: it lasts until the return date, then the typical week resumes.', all_off: 'all off', add_absence: 'Add an absence', new_absence: 'New absence', rooms_away: 'SmartHRT kept on during this absence', enabled: 'Enabled',
     evening_idle: 'No SmartHRT of the evening is on now (e.g. absence).', evening_none: 'Evening: choose the SmartHRT instances in ⚙.',
     recoveries: 'Recoveries', add_recovery: 'Add a recovery', add_smarthrt: 'Up to a temperature (SmartHRT)', add_fixed: 'For a fixed time, e.g. water heater', fix_heaters: 'heaters to choose', fix_off: 'automation off', fix_many: '{n} recoveries to finish setting up', save_first: 'Save your changes first.', go_back: 'Back',
+    edit: 'Edit', running: 'heating now', starts: 'starts at {t}', target: 'target {t}', stops: 'stop {t}', off_count: 'Off: {n}', orphan: 'in no mode: never switched off',
   },
   fr: {
     orchestrator: 'Orchestrateur',
-    days_left: 'Jours restants après aujourd’hui', back: 'Semaine type dès', less: 'Un jour de moins', more: 'Un jour de plus', pick: 'Choisir la date',
+    days_left: 'Jours restants après aujourd’hui', back: 'Semaine type dès', mode_from: '{mode} dès', use_helper: 'Utiliser un sélecteur de mode existant', less: 'Un jour de moins', more: 'Un jour de plus', pick: 'Choisir la date',
     settings: 'Réglages', setup: 'Ouvrir ⚙ pour choisir les modes et les SmartHRT.', ask_admin: 'Non configuré : demander à un administrateur.',
     disabled: 'L’automatisation de l’orchestrateur est désactivée : les modes ne pilotent pas le chauffage.', unavailable: 'Sélecteur de mode indisponible',
     mode_entity: 'Sélecteur de mode', return_date: 'Date de retour à la semaine type (facultatif)', toggles: 'Boutons en plus (facultatif)', name: 'Titre (facultatif)',
@@ -50,14 +53,15 @@ const TEXT = {
     saved: 'Enregistré. Appliqué au prochain changement de mode ou à la prochaine heure de coupure.', error: 'Erreur :', too_many: 'Quatre modes au plus peuvent avoir des jours ou des SmartHRT.',
     no_blueprint: 'Blueprint introuvable : recharger l’intégration SmartHRT Card.', no_smarthrt: 'Aucune instance SmartHRT trouvée.', unknown: 'absent du sélecteur de mode',
     create_modes: 'Créer les modes', builtin: 'Utiliser les entités intégrées', builtin_help: 'Le mode et la date de retour deviennent des entités de l’intégration : plus besoin de helpers.', add_mode: 'Ajouter un mode', remove_mode: 'Supprimer ce mode', mode_name: 'Nom du mode', builtin_failed: 'Entités intégrées non créées : ', default_modes: '🏢 TRAVAIL|🏠 MAISON|✈️ ABSENT', new_mode: 'Nouveau mode',
-    evening: 'Soirée', evening_help: 'Coupure repoussée à 23:59 pour ces SmartHRT, jusqu’au lendemain matin.',
+    evening: 'Soirée', evening_help: 'Coupure repoussée temporairement à {t} pour ces SmartHRT.', evening_to: 'temporaire, jusqu’à', evening_stop: 'Coupure repoussée à',
     absences: 'Absences', until_back: 'jusqu’à la date de retour', absence_help: 'Une absence n’est jamais un jour de la semaine type : elle dure jusqu’à la date de retour, puis la semaine type reprend.', all_off: 'tout éteint', add_absence: 'Ajouter une absence', new_absence: 'Nouvelle absence', rooms_away: 'SmartHRT gardés pendant cette absence', enabled: 'Activé',
     evening_idle: 'Aucun SmartHRT de Soirée n’est actif en ce moment (absence, par exemple).', evening_none: 'Soirée : choisir les SmartHRT dans ⚙.',
     recoveries: 'Relances', add_recovery: 'Ajouter une relance', add_smarthrt: 'Jusqu’à une température (SmartHRT)', add_fixed: 'À durée fixe, ex. chauffe-eau', fix_heaters: 'radiateurs à choisir', fix_off: 'automatisation coupée', fix_many: '{n} relances à finir de configurer', save_first: 'Enregistrez d’abord vos modifications.', go_back: 'Retour',
+    edit: 'Modifier', running: 'relance en cours', starts: 'départ {t}', target: 'cible {t}', stops: 'coupure {t}', off_count: 'Éteintes : {n}', orphan: 'dans aucun mode : jamais éteinte',
   },
   de: {
     orchestrator: 'Orchestrator',
-    days_left: 'Verbleibende Tage nach heute', back: 'Normale Woche ab', less: 'Ein Tag weniger', more: 'Ein Tag mehr', pick: 'Datum wählen',
+    days_left: 'Verbleibende Tage nach heute', back: 'Normale Woche ab', mode_from: '{mode} ab', use_helper: 'Vorhandene Modusauswahl verwenden', less: 'Ein Tag weniger', more: 'Ein Tag mehr', pick: 'Datum wählen',
     settings: 'Einstellungen', setup: '⚙ öffnen, um Modi und SmartHRT-Instanzen zu wählen.', ask_admin: 'Nicht eingerichtet: bitte einen Administrator fragen.',
     disabled: 'Die Orchestrator-Automatisierung ist aus: Die Modi steuern die Heizung nicht.', unavailable: 'Modusauswahl nicht verfügbar',
     mode_entity: 'Modusauswahl', return_date: 'Datum der Rückkehr zur normalen Woche (optional)', toggles: 'Zusätzliche Tasten (optional)', name: 'Titel (optional)',
@@ -66,14 +70,15 @@ const TEXT = {
     saved: 'Gespeichert. Gilt ab dem nächsten Moduswechsel oder der nächsten Abschaltzeit.', error: 'Fehler:', too_many: 'Höchstens vier Modi können Tage oder SmartHRT-Instanzen haben.',
     no_blueprint: 'Blueprint nicht gefunden: Integration SmartHRT Card neu laden.', no_smarthrt: 'Keine SmartHRT-Instanz gefunden.', unknown: 'nicht in der Modusauswahl',
     create_modes: 'Modi erstellen', builtin: 'Integrierte Entitäten verwenden', builtin_help: 'Modus und Rückkehrdatum werden Entitäten der Integration: keine Helfer nötig.', add_mode: 'Modus hinzufügen', remove_mode: 'Diesen Modus entfernen', mode_name: 'Name des Modus', builtin_failed: 'Integrierte Entitäten nicht erstellt: ', default_modes: '🏢 ARBEIT|🏠 ZUHAUSE|✈️ ABWESEND', new_mode: 'Neuer Modus',
-    evening: 'Abend', evening_help: 'Abschaltung dieser SmartHRT auf 23:59 verschoben, bis zum nächsten Morgen.',
+    evening: 'Abend', evening_help: 'Abschaltung dieser SmartHRT vorübergehend auf {t} verschoben.', evening_to: 'vorübergehend bis', evening_stop: 'Abschaltung verschoben auf',
     absences: 'Abwesenheiten', until_back: 'bis zum Rückkehrdatum', absence_help: 'Eine Abwesenheit ist nie ein Tag der typischen Woche: Sie dauert bis zum Rückkehrdatum, danach gilt wieder die typische Woche.', all_off: 'alles aus', add_absence: 'Abwesenheit hinzufügen', new_absence: 'Neue Abwesenheit', rooms_away: 'SmartHRT, die während dieser Abwesenheit an bleiben', enabled: 'Aktiviert',
     evening_idle: 'Derzeit ist kein SmartHRT des Abends an (z. B. Abwesenheit).', evening_none: 'Abend: die SmartHRT in ⚙ wählen.',
     recoveries: 'Aufheizungen', add_recovery: 'Aufheizung hinzufügen', add_smarthrt: 'Bis zu einer Temperatur (SmartHRT)', add_fixed: 'Mit fester Dauer, z. B. Warmwasserbereiter', fix_heaters: 'Heizkörper wählen', fix_off: 'Automatisierung aus', fix_many: '{n} Aufheizungen fertig einrichten', save_first: 'Zuerst die Änderungen speichern.', go_back: 'Zurück',
+    edit: 'Bearbeiten', running: 'heizt gerade', starts: 'Start {t}', target: 'Ziel {t}', stops: 'Stopp {t}', off_count: 'Aus: {n}', orphan: 'in keinem Modus: wird nie ausgeschaltet',
   },
   es: {
     orchestrator: 'Orquestador',
-    days_left: 'Días restantes después de hoy', back: 'Semana tipo desde el', less: 'Un día menos', more: 'Un día más', pick: 'Elegir la fecha',
+    days_left: 'Días restantes después de hoy', back: 'Semana tipo desde el', mode_from: '{mode} desde el', use_helper: 'Usar un selector de modo existente', less: 'Un día menos', more: 'Un día más', pick: 'Elegir la fecha',
     settings: 'Ajustes', setup: 'Abrir ⚙ para elegir los modos y los SmartHRT.', ask_admin: 'Sin configurar: consultar a un administrador.',
     disabled: 'La automatización del orquestador está desactivada: los modos no controlan la calefacción.', unavailable: 'Selector de modo no disponible',
     mode_entity: 'Selector de modo', return_date: 'Fecha de vuelta a la semana tipo (opcional)', toggles: 'Botones adicionales (opcional)', name: 'Título (opcional)',
@@ -82,14 +87,15 @@ const TEXT = {
     saved: 'Guardado. Se aplica en el próximo cambio de modo o en la próxima hora de corte.', error: 'Error:', too_many: 'Como máximo cuatro modos pueden tener días o SmartHRT.',
     no_blueprint: 'Blueprint no encontrado: recargar la integración SmartHRT Card.', no_smarthrt: 'No se encontró ninguna instancia SmartHRT.', unknown: 'no está en el selector de modo',
     create_modes: 'Crear los modos', builtin: 'Usar las entidades integradas', builtin_help: 'El modo y la fecha de vuelta pasan a ser entidades de la integración: sin ayudantes.', add_mode: 'Añadir un modo', remove_mode: 'Eliminar este modo', mode_name: 'Nombre del modo', builtin_failed: 'Entidades integradas no creadas: ', default_modes: '🏢 TRABAJO|🏠 CASA|✈️ AUSENTE', new_mode: 'Nuevo modo',
-    evening: 'Velada', evening_help: 'Corte retrasado a las 23:59 para estos SmartHRT, hasta la mañana siguiente.',
+    evening: 'Velada', evening_help: 'Corte retrasado temporalmente a las {t} para estos SmartHRT.', evening_to: 'temporal, hasta las', evening_stop: 'Corte retrasado a las',
     absences: 'Ausencias', until_back: 'hasta la fecha de regreso', absence_help: 'Una ausencia nunca es un día de la semana tipo: dura hasta la fecha de regreso y luego vuelve la semana tipo.', all_off: 'todo apagado', add_absence: 'Añadir una ausencia', new_absence: 'Nueva ausencia', rooms_away: 'SmartHRT que siguen activos durante esta ausencia', enabled: 'Activado',
     evening_idle: 'Ningún SmartHRT de la velada está activo ahora (por ejemplo, ausencia).', evening_none: 'Velada: elija los SmartHRT en ⚙.',
     recoveries: 'Recuperaciones', add_recovery: 'Añadir una recuperación', add_smarthrt: 'Hasta una temperatura (SmartHRT)', add_fixed: 'De duración fija, p. ej. termo eléctrico', fix_heaters: 'elegir los radiadores', fix_off: 'automatización desactivada', fix_many: '{n} recuperaciones por terminar de configurar', save_first: 'Guarde primero los cambios.', go_back: 'Volver',
+    edit: 'Editar', running: 'calentando', starts: 'inicio {t}', target: 'objetivo {t}', stops: 'parada {t}', off_count: 'Apagadas: {n}', orphan: 'en ningún modo: no se apaga nunca',
   },
   it: {
     orchestrator: 'Orchestratore',
-    days_left: 'Giorni rimanenti dopo oggi', back: 'Settimana tipo dal', less: 'Un giorno in meno', more: 'Un giorno in più', pick: 'Scegliere la data',
+    days_left: 'Giorni rimanenti dopo oggi', back: 'Settimana tipo dal', mode_from: '{mode} dal', use_helper: 'Usare un selettore di modalità esistente', less: 'Un giorno in meno', more: 'Un giorno in più', pick: 'Scegliere la data',
     settings: 'Impostazioni', setup: 'Aprire ⚙ per scegliere le modalità e gli SmartHRT.', ask_admin: 'Non configurato: chiedere a un amministratore.',
     disabled: 'L’automazione dell’orchestratore è disattivata: le modalità non controllano il riscaldamento.', unavailable: 'Selettore di modalità non disponibile',
     mode_entity: 'Selettore di modalità', return_date: 'Data di ritorno alla settimana tipo (facoltativa)', toggles: 'Pulsanti aggiuntivi (facoltativi)', name: 'Titolo (facoltativo)',
@@ -98,10 +104,11 @@ const TEXT = {
     saved: 'Salvato. Applicato al prossimo cambio di modalità o alla prossima ora di spegnimento.', error: 'Errore:', too_many: 'Al massimo quattro modalità possono avere giorni o SmartHRT.',
     no_blueprint: 'Blueprint non trovato: ricaricare l’integrazione SmartHRT Card.', no_smarthrt: 'Nessuna istanza SmartHRT trovata.', unknown: 'assente dal selettore di modalità',
     create_modes: 'Creare le modalità', builtin: 'Usare le entità integrate', builtin_help: 'La modalità e la data di ritorno diventano entità dell’integrazione: nessun aiutante necessario.', add_mode: 'Aggiungere una modalità', remove_mode: 'Rimuovere questa modalità', mode_name: 'Nome della modalità', builtin_failed: 'Entità integrate non create: ', default_modes: '🏢 LAVORO|🏠 CASA|✈️ ASSENTE', new_mode: 'Nuova modalità',
-    evening: 'Serata', evening_help: 'Arresto rinviato alle 23:59 per questi SmartHRT, fino al mattino dopo.',
+    evening: 'Serata', evening_help: 'Arresto rinviato temporaneamente alle {t} per questi SmartHRT.', evening_to: 'temporaneo, fino alle', evening_stop: 'Arresto rinviato alle',
     absences: 'Assenze', until_back: 'fino alla data di ritorno', absence_help: 'Un’assenza non è mai un giorno della settimana tipo: dura fino alla data di ritorno, poi riprende la settimana tipo.', all_off: 'tutto spento', add_absence: 'Aggiungi un’assenza', new_absence: 'Nuova assenza', rooms_away: 'SmartHRT mantenuti durante questa assenza', enabled: 'Attivo',
     evening_idle: 'Nessuno SmartHRT della serata è attivo ora (ad esempio, assenza).', evening_none: 'Serata: scegliere gli SmartHRT in ⚙.',
     recoveries: 'Riscaldamenti', add_recovery: 'Aggiungere un riscaldamento', add_smarthrt: 'Fino a una temperatura (SmartHRT)', add_fixed: 'A durata fissa, ad es. scaldabagno', fix_heaters: 'scegliere i radiatori', fix_off: 'automazione disattivata', fix_many: '{n} riscaldamenti da completare', save_first: 'Salvare prima le modifiche.', go_back: 'Indietro',
+    edit: 'Modificare', running: 'in corso', starts: 'inizio {t}', target: 'obiettivo {t}', stops: 'arresto {t}', off_count: 'Spenti: {n}', orphan: 'in nessuna modalità: mai spento',
   },
 };
 
@@ -124,10 +131,11 @@ const modeHtml = (name) => {
 const toDate = (iso) => new Date(`${iso}T12:00:00Z`);
 const addDays = (iso, n) => new Date(toDate(iso).getTime() + n * 864e5).toISOString().slice(0, 10);
 const diffDays = (a, b) => Math.round((toDate(a) - toDate(b)) / 864e5);
+const weekday = (iso) => (toDate(iso).getUTCDay() + 6) % 7; // 0 = Monday
 const today = (hass) => new Intl.DateTimeFormat('en-CA', {
   timeZone: hass?.config?.time_zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 
-/** Orchestrators: [{ entity_id, name, mode_entity, return_date }], for any user. */
+/** Orchestrators: [{ entity_id, name, mode_entity, return_date, week: mode of each day, Monday first }], for any user. */
 const findOrchestrators = (hass) => hass.callWS({ type: 'smarthrt_card/orchestrators' });
 /** Its configuration: administrators only. */
 const readAutomation = async (hass, entityId) => {
@@ -190,26 +198,48 @@ const STYLE = `
   .day { padding: 6px 0; min-height: 52px; border: 1px solid var(--divider-color); border-bottom: 4px solid var(--c, var(--divider-color)); border-radius: 8px; background: var(--secondary-background-color); color: var(--primary-text-color); text-align: center; overflow: hidden; }
   .day b { display: block; font-weight: 500; }
   .row { padding: 8px 0; border-top: 1px solid var(--divider-color); color: var(--primary-text-color); }
-  /* Built-in modes: one block per category, separated by a line, names and chips on the same line if they fit */
   .cat { padding: 8px 0 10px; border-top: 1px solid var(--divider-color); color: var(--primary-text-color); }
-  .cat:first-child { border-top: none; }
-  .cat h4 { display: flex; align-items: center; gap: 8px; margin: 0; min-height: 28px; font-size: 0.8em; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--secondary-text-color); }
-  .cat h4 small { flex: 1; font-size: 1em; font-weight: 400; letter-spacing: 0; text-transform: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .cat .day { min-height: 0; padding: 3px 0; border-bottom-width: 3px; font-size: 0.9em; }
-  .mode { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-top: 6px; }
-  .mode .id { display: flex; align-items: center; flex: 1 1 160px; min-width: 0; max-width: 172px; }
-  .mode .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; background: var(--c, transparent); }
-  .mode .name { flex: 1; min-width: 0; width: auto; height: 32px; padding: 4px 5px; font-size: 0.9em; box-sizing: border-box; }
-  .mode .del, .mode .sw { flex: none; float: none; width: 36px; padding: 0; text-align: center; }
-  .cat .chips { flex: 100 1 190px; margin-top: 0; gap: 4px; }
-  .cat .chip { min-height: 32px; padding: 3px 10px; font-size: 0.85em; }
-  .more { flex: 100 1 90px; min-width: 0; min-height: 32px; border: none; background: none; padding: 0 4px; text-align: left; font-size: 0.85em; color: var(--secondary-text-color); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .mode .end { margin-left: auto; } /* same place as the evening switch */
-  .cat .chips.all { flex: 1 0 100%; }
+  .cat h4 { margin: 0; font-size: 0.8em; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--secondary-text-color); }
+  /* Built-in modes: one day (or absence, or evening) at a time, rows like Home Assistant tiles */
+  .strip { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; margin-top: 12px; }
+  .d, .x { border: none; border-radius: 10px; background: none; color: var(--secondary-text-color); overflow: hidden; }
+  .d { padding: 6px 0 5px; font-size: 0.85em; }
+  .d b { display: block; margin-top: 3px; font-size: 1.4em; line-height: 1.2; font-weight: 400; }
+  .d b.real { width: min(1.7em, 100%); margin: 3px auto 0; border-radius: 1em; background: var(--primary-color); color: var(--text-primary-color, #fff); } /* not the usual mode of that day */
+  .d.today { color: var(--primary-color); font-weight: 600; }
+  .extra { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 6px 0 12px; }
+  .x { min-height: 34px; background: var(--secondary-background-color); text-overflow: ellipsis; white-space: nowrap; }
+  .d.sel, .x.sel { background: color-mix(in srgb, var(--primary-color) 20%, transparent); color: var(--primary-text-color); font-weight: 600; }
+  .head { display: flex; align-items: center; gap: 8px; margin: 0 2px 6px; min-height: 40px; color: var(--primary-text-color); }
+  .head > span { flex: 1; min-width: 0; font-size: 1.15em; font-weight: 500; overflow: hidden; text-overflow: ellipsis; }
+  .head small, .r small { display: block; font-weight: 400; color: var(--secondary-text-color); }
+  .head small { font-size: 0.75em; }
+  .pen { flex: none; width: 40px; height: 40px; padding: 0; border: none; border-radius: 50%; background: none; color: var(--secondary-text-color); }
+  .pen.on { background: var(--primary-color); color: var(--text-primary-color, #fff); }
+  .pen.typical { background: color-mix(in srgb, var(--primary-color) 20%, transparent); color: var(--primary-color); }
+  .pen:disabled { opacity: 0.4; }
+  .r { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 6px 4px; border: none; background: none; text-align: left; color: var(--primary-text-color); }
+  .r + .r { border-top: 1px solid var(--divider-color); }
+  .r > .i { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; color: var(--i); background: color-mix(in srgb, var(--i) 20%, transparent); }
+  .r > .w { flex: 1; min-width: 0; font-weight: 500; overflow: hidden; text-overflow: ellipsis; }
+  .r small { font-size: 0.85em; }
+  .r .at { font-size: 1.2em; }
+  .r.no { opacity: 0.6; }
+  .box { flex: none; box-sizing: border-box; width: 20px; height: 20px; border: 2px solid var(--secondary-text-color); border-radius: 4px; line-height: 16px; text-align: center; }
+  .box.on { border-color: var(--primary-color); background: var(--primary-color); color: var(--text-primary-color, #fff); }
+  .modes { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 2px 8px; }
+  .modes .name { flex: 1 1 140px; width: auto; min-width: 0; height: 36px; box-sizing: border-box; border: 2px solid var(--primary-color); }
+  .modes .del { flex: none; float: none; width: 36px; height: 36px; padding: 0; }
+  .end { display: flex; justify-content: space-between; align-items: center; gap: 8px; border-top: 1px solid var(--divider-color); margin-top: 4px; }
+  .end .link { text-decoration: none; font-weight: 500; }
+  .end .quiet { color: var(--secondary-text-color); font-weight: 400; }
   .sw { width: 36px; height: 32px; border: none; background: none; padding: 0 1px; }
   .sw::before { content: ''; display: block; box-sizing: border-box; width: 34px; height: 20px; border-radius: 10px; border: 1px solid var(--divider-color);
     background: radial-gradient(circle at 9px 50%, var(--secondary-text-color) 6px, transparent 6.5px); }
   .sw.on::before { border-color: var(--primary-color); background: radial-gradient(circle at 23px 50%, var(--text-primary-color, #fff) 6px, transparent 6.5px), var(--primary-color); }
+  .until { display: flex; align-items: center; gap: 8px; margin: 0 2px 8px; color: var(--primary-text-color); }
+  .until select { font: inherit; min-height: 40px; padding: 0 8px; border: 1px solid var(--divider-color); border-radius: 8px; background: var(--card-background-color, transparent); color: inherit; }
+  .heading { flex: 1; min-width: 0; font-size: 1.15em; font-weight: 500; color: var(--primary-text-color); }
   .cat .link { padding: 6px 0 0; font-size: 0.85em; }
   .row .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; background: var(--c, var(--divider-color)); }
   .name { font: inherit; width: 60%; padding: 4px 8px; border: 1px solid var(--divider-color); border-radius: 6px; background: transparent; color: var(--primary-text-color); }
@@ -247,12 +277,14 @@ class SmartHRTOrchestratorCard extends HTMLElement {
   // ── Data ──────────────────────────────────────────────────────────────
   async _load() {
     this._cfg = null;
+    this._failed = false;
     try {
       const all = await findOrchestrators(this._hass);
       this._orch = all.find((o) => o.entity_id === this._config.orchestrator) || all[0] || null;
       this._auto = this._orch?.entity_id || null;
       if (this._auto && this._hass.user?.is_admin) this._cfg = await readAutomation(this._hass, this._auto);
     } catch (_) { // Home Assistant still starting: tried again
+      this._failed = true;
       setTimeout(() => { this._loading = null; }, 5000);
     }
     this._loaded = true;
@@ -278,10 +310,26 @@ class SmartHRTOrchestratorCard extends HTMLElement {
       .map((e) => {
         const dev = this._hass.devices?.[e.device_id];
         const climate = Object.values(this._hass.entities).find((x) => x.platform === 'smarthrt_card' && x.device_id === e.device_id && x.entity_id.startsWith('climate.'));
-        return { id: e.entity_id, dev: e.device_id, name: dev?.name_by_user || dev?.name || e.entity_id, fixed: e.platform === 'smarthrt_card',
+        return { id: e.entity_id, dev: e.device_id, climate: climate?.entity_id, name: dev?.name_by_user || dev?.name || e.entity_id, fixed: e.platform === 'smarthrt_card',
           fix: FIX[this._hass.states[climate?.entity_id]?.attributes.heating] };
       })
       .sort((a, b) => a.fixed - b.fixed || a.name.localeCompare(b.name));
+  }
+
+  /** Hours and state of an instance, for its row. */
+  _details(x) {
+    const s = this._hass.states;
+    const get = (domain, key) => s[Object.values(this._hass.entities).find((e) => e.device_id === x.dev && e.translation_key === key && e.entity_id.startsWith(`${domain}.`))?.entity_id]?.state;
+    const hour = (v) => (/^\d\d:\d\d/.test(v || '') ? v.slice(0, 5) : '');
+    const own = s[x.id]?.attributes || {};
+    const start = Date.parse(x.fixed ? own.start : get('sensor', 'recovery_start_timestamp'));
+    const local = (o) => new Intl.DateTimeFormat('en-CA', { timeZone: this._hass.config?.time_zone, ...o }).format(start);
+    return {
+      on: s[x.id]?.state === 'on', target: hour(get('time', x.fixed ? 'fixed_target_hour' : 'target_hour')), stop: x.fixed ? '' : hour(get('time', 'recoverycalc_hour')),
+      running: x.fixed ? !!own.heating : ['recovery', 'heating_process'].includes(get('sensor', 'state')),
+      // Only for the day it is planned
+      start: start > Date.now() && start < Date.now() + 6 * 864e5 ? { day: local({ year: 'numeric', month: '2-digit', day: '2-digit' }), at: local({ hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) } : null,
+    };
   }
 
   _return() {
@@ -370,11 +418,34 @@ class SmartHRTOrchestratorCard extends HTMLElement {
   async _toggleExpert() {
     this._expert = !this._expert;
     this._msg = '';
+    this._sel = this._editing = this._naming = this._away = null;
+    this._live = true; // the real week first: modes in use until the return date
     if (this._expert) {
       await this._load(); // latest version of the automation
-      this._makeDraft(this._modeEntity, this._dateEntity);
+      // Nothing set up yet: usual modes proposed. Existing settings are never replaced
+      if (this._modeEntity || this._auto || this._failed || !this._hass.services?.smarthrt_card?.set_modes) this._makeDraft(this._modeEntity, this._dateEntity);
+      else this._propose();
     }
     this._render();
+  }
+
+  /** First setup: work on weekdays, home at weekends, away; the SmartHRT that are on now stay on in
+   *  both. Only shown: the entities and the automation are created by the button. */
+  _propose() {
+    this._makeDraft(undefined, undefined, []);
+    const on = this._instances().filter((x) => this._hass.states[x.id]?.state === 'on').map((x) => x.id);
+    const names = tr(this._hass, 'default_modes').split('|');
+    this._draft.own = true;
+    this._draft.modes = names.map((name, id) => ({ id, name, from: name, lost: false, away: id === 2, rooms: id === 2 ? [] : [...on] }));
+    this._draft.week = Object.fromEntries(DAYS.map((d, i) => [d, i < 5 ? 0 : 1]));
+  }
+
+  /** Entities of the integration, created (or updated) then waited for. */
+  async _setModes(data) {
+    await this._hass.callService('smarthrt_card', 'set_modes', data);
+    const ready = () => this._hass.states[this._own('mode')] && this._hass.states[this._own('return_date')];
+    for (let i = 0; i < 50 && !ready(); i++) await new Promise((r) => setTimeout(r, 200));
+    if (!ready()) throw new Error(tr(this._hass, 'builtin_failed'));
   }
 
   /** Modes have a stable id: a name can be edited without losing its days and instances. */
@@ -395,8 +466,7 @@ class SmartHRTOrchestratorCard extends HTMLElement {
       week[d] = modes.find((m) => n && m.name === n && !m.away)?.id ?? null;
     }
     const ev = this._hass.states[this._own('evening')]?.attributes || {};
-    this._open = new Set(); // absences whose instances are shown
-    this._draft = { modeEntity, dateEntity, modes, week, evening: [...(ev.smarthrt || [])], eveningOn: ev.enabled !== false, own, dirty: false };
+    this._draft = { modeEntity, dateEntity, modes, week, evening: [...(ev.smarthrt || [])], eveningOn: ev.enabled !== false, eveningStop: ev.stop || '23:59', own, dirty: false };
   }
 
   /** Absence modes, the permanent one first. Not sorted yet (settings of an earlier version): the
@@ -412,7 +482,7 @@ class SmartHRTOrchestratorCard extends HTMLElement {
     return [options.includes(name) ? `${name} 2` : name];
   }
 
-  /** Mode and return date moved from helpers to the integration (or created): same modes, same values. */
+  /** Mode and return date moved from helpers to the integration: same modes, same values. */
   async _useBuiltin() {
     const hass = this._hass, t = (k) => tr(hass, k);
     const old = hass.states[this._draft.modeEntity], back = hass.states[this._draft.dateEntity]?.state?.slice(0, 10);
@@ -422,9 +492,7 @@ class SmartHRTOrchestratorCard extends HTMLElement {
     this._render();
     try {
       const existed = this._own('mode');
-      await hass.callService('smarthrt_card', 'set_modes', { modes, mode: modes.includes(old?.state) ? old.state : modes[0], ...(known ? { return_date: known } : {}) });
-      for (let i = 0; i < 50 && !this._hass.states[this._own('mode')]; i++) await new Promise((r) => setTimeout(r, 200));
-      if (!this._hass.states[this._own('mode')]) throw new Error(t('builtin_failed'));
+      await this._setModes({ modes, mode: modes.includes(old?.state) ? old.state : modes[0], ...(known ? { return_date: known } : {}) });
       if (existed && known) await hass.callService('date', 'set_value', { entity_id: this._own('return_date'), date: known });
       const { modes: kept, week } = this._draft;
       const typed = kept.map((m) => ({ name: m.name, smarthrt: m.rooms, days: DAYS.filter((d) => week[d] === m.id) })); // settings already typed in
@@ -453,19 +521,55 @@ class SmartHRTOrchestratorCard extends HTMLElement {
     });
   }
 
-  _addMode(away) {
-    const id = Math.max(-1, ...this._draft.modes.map((m) => m.id)) + 1;
-    this._edit((d) => {
-      const mode = { id, name: tr(this._hass, away ? 'new_absence' : 'new_mode'), rooms: [], away };
-      d.modes.splice(away ? d.modes.length : d.modes.filter((m) => !m.away).length, 0, mode); // absences stay last
-    });
-    this.shadowRoot.querySelector(`input.name[data-id="${id}"]`)?.select();
+  /** Days of the coming week whose real mode is not the usual one: the mode in use lasts until the return date. */
+  _unusual() {
+    const d = this._draft, state = this._hass.states[d.modeEntity]?.state, now = today(this._hass), back = this._return();
+    const mode = d.modes.find((m) => (m.from ?? m.name) === state);
+    const days = mode ? DAYS.map((_, k) => addDays(now, k)).filter((x, k) => !k || (back && x < back)).map((x) => DAYS[weekday(x)]) : [];
+    return { mode, days: days.filter((x) => d.week[x] !== mode.id) };
   }
 
+  /** Mode shown: that of the chosen day (the real one, or the usual one), or the chosen absence. */
+  _shown() {
+    const d = this._draft;
+    if (this._live) {
+      const real = this._unusual();
+      if (real.days.includes(this._sel)) return real.mode;
+    }
+    if (this._sel === 'away') return d.modes.find((m) => m.id === this._away && m.away) || d.modes.find((m) => m.away);
+    return d.modes.find((m) => m.id === d.week[this._sel]);
+  }
+
+  /** New type of day, for the chosen day and with its recoveries; or new absence, everything off. */
+  _addMode() {
+    const away = this._sel === 'away', id = Math.max(-1, ...this._draft.modes.map((m) => m.id)) + 1;
+    const rooms = away ? [] : [...(this._shown()?.rooms || [])];
+    this._naming = id;
+    this._edit((d) => {
+      d.modes.splice(away ? d.modes.length : d.modes.filter((m) => !m.away).length, 0, { id, name: tr(this._hass, away ? 'new_absence' : 'new_mode'), rooms, away }); // absences stay last
+      if (away) this._away = id; else d.week[this._sel] = id;
+    });
+    this.shadowRoot.querySelector('input.name')?.select();
+  }
+
+  /** Mode of the chosen day; touched again: its name. */
+  _pickMode(id) {
+    if (this._editing && this._shown()?.id === id) this._naming = id;
+    else {
+      this._naming = null;
+      if (this._sel === 'away') this._away = id;
+      else { this._edit((d) => { d.week[this._sel] = id; }); return; }
+    }
+    this._render();
+    this.shadowRoot.querySelector('input.name')?.focus();
+  }
+
+  /** The days of a removed mode take the first one. */
   _removeMode(id) {
+    this._naming = null;
     this._edit((d) => {
       d.modes = d.modes.filter((m) => m.id !== id);
-      for (const day of DAYS) if (d.week[day] === id) d.week[day] = null;
+      for (const day of DAYS) if (d.week[day] === id) d.week[day] = d.modes.find((m) => !m.away)?.id ?? null;
     });
   }
 
@@ -483,6 +587,12 @@ class SmartHRTOrchestratorCard extends HTMLElement {
       if (modes.length > MAX_MODES) throw new Error(tr(this._hass, 'too_many'));
       const blueprints = await this._hass.callWS({ type: 'blueprint/list', domain: 'automation' });
       if (!blueprints?.[BLUEPRINT] || blueprints[BLUEPRINT].error) throw new Error(tr(this._hass, 'no_blueprint'));
+      if (d.own && !d.modeEntity) { // first setup; without a date: the next change of the typical week
+        const now = d.modes.find((m) => m.id === d.week[DAYS[weekday(today(this._hass))]]);
+        await this._setModes({ modes: names, mode: now?.name ?? names[0], away });
+        Object.assign(d, { modeEntity: this._own('mode'), dateEntity: this._own('return_date') });
+        for (const m of d.modes) m.from = m.name;
+      }
       // Read again: keeps the alias and the other inputs, even if just changed elsewhere
       const old = this._auto ? await readAutomation(this._hass, this._auto) : null;
       if (this._auto && !old) throw new Error(this._auto);
@@ -499,13 +609,13 @@ class SmartHRTOrchestratorCard extends HTMLElement {
       const id = this._auto ? this._hass.states[this._auto].attributes.id : NEW_ID;
       await this._hass.callApi('POST', `config/automation/config/${id}`, cfg);
       this._cfg = cfg;
-      if (this._orch) Object.assign(this._orch, { mode_entity: input.mode_entity, return_date: input.return_date });
+      if (this._orch) Object.assign(this._orch, { mode_entity: input.mode_entity, return_date: input.return_date, week: DAYS.map((x) => d.modes.find((m) => m.id === d.week[x])?.name ?? null) });
       const st = this._hass.states[d.modeEntity];
       const ev = this._hass.states[this._own('evening')]?.attributes || {};
-      if (d.own && JSON.stringify([names, away, d.evening, d.eveningOn]) !== JSON.stringify([st.attributes.options, st.attributes.away, ev.smarthrt || [], ev.enabled !== false])) {
+      if (d.own && JSON.stringify([names, away, d.evening, d.eveningOn, d.eveningStop]) !== JSON.stringify([st.attributes.options, st.attributes.away, ev.smarthrt || [], ev.enabled !== false, ev.stop || '23:59'])) {
         // After the automation, which already knows the new name of the current mode
         await this._hass.callService('smarthrt_card', 'set_modes', {
-          modes: names, mode: d.modes.find((m) => m.from === st.state)?.name ?? st.state, away, evening: d.evening, evening_enabled: d.eveningOn });
+          modes: names, mode: d.modes.find((m) => m.from === st.state)?.name ?? st.state, away, evening: d.evening, evening_enabled: d.eveningOn, evening_stop: d.eveningStop });
         for (const m of d.modes) m.from = m.name;
       }
       if (!this._auto) {
@@ -513,6 +623,7 @@ class SmartHRTOrchestratorCard extends HTMLElement {
         this._auto = this._orch?.entity_id || null;
       }
       d.dirty = false;
+      this._editing = this._naming = null;
       this._msg = `✔ ${tr(this._hass, 'saved')}`;
     } catch (err) {
       this._fail(err);
@@ -546,18 +657,19 @@ class SmartHRTOrchestratorCard extends HTMLElement {
   // ── Render ────────────────────────────────────────────────────────────
   _render() {
     if (!this._hass || !this._config || this._drag) return; // redrawn when the finger is lifted
-    if (this.shadowRoot?.activeElement?.matches('input.name')) return; // name being typed
+    if (this.shadowRoot?.activeElement?.matches('input.name, select')) return; // name being typed, hour being chosen
     if (this._setup && this._panel.isConnected) { this._panel.hass = this._hass; return; } // form being filled in
     const s = this._hass.states;
     const watched = [this._modeEntity, this._dateEntity, this._auto, this._eveningEntity, ...(this._hass.states[this._eveningEntity]?.attributes.smarthrt || []), ...list(this._config.toggles)].map((id) => s[id]);
-    const sig = [watched.map((x) => x && [x.state, x.attributes.options, x.attributes.friendly_name, x.attributes.smarthrt, x.attributes.enabled, x.attributes.away]), today(this._hass), langOf(this._hass),
-      this._instances().map((x) => [x.id, x.name, x.fix]), this._adding, this._loaded, this._expert, this._draft, this._msg, this._busy, this._pendingDate, this._pendingMode];
+    const sig = [watched.map((x) => x && [x.state, x.attributes.options, x.attributes.friendly_name, x.attributes.smarthrt, x.attributes.enabled, x.attributes.away, x.attributes.stop]), today(this._hass), langOf(this._hass),
+      this._instances().map((x) => [x.id, x.name, x.fix]), this._orch?.week, this._expert && this._draft?.own && this._instances().map((x) => this._details(x)), this._sel, this._live, this._editing, this._naming, this._away, this._adding, this._loaded, this._expert, this._draft, this._msg, this._busy, this._pendingDate, this._pendingMode];
     const key = JSON.stringify(sig);
     if (key === this._sig) return;
     this._sig = key;
     if (!this.shadowRoot) {
       this.attachShadow({ mode: 'open' }).addEventListener('click', (ev) => this._click(ev));
       this.shadowRoot.addEventListener('change', (ev) => {
+        if (ev.target.matches('.until select')) { const { value } = ev.target; ev.target.blur(); this._edit((d) => { d.eveningStop = value; }); }
         if (ev.target.type === 'date' && ev.target.value) this._setDate(ev.target.value);
       });
       for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) this.shadowRoot.addEventListener(type, (ev) => this._pointer(ev));
@@ -565,10 +677,10 @@ class SmartHRTOrchestratorCard extends HTMLElement {
         if (!ev.target.matches('input.name')) return;
         this._draft.modes.find((m) => m.id === Number(ev.target.dataset.id)).name = ev.target.value;
         this._draft.dirty = true;
-        this.shadowRoot.querySelector('[data-do=save]').disabled = false;
+        for (const b of this.shadowRoot.querySelectorAll(`.d b[data-m="${ev.target.dataset.id}"]`)) b.textContent = shortMode(ev.target.value);
       });
       this.shadowRoot.addEventListener('keydown', (ev) => {
-        if (ev.key === 'Enter' && ev.target.matches?.('input.name')) { ev.target.blur(); this._render(); return; }
+        if (ev.key === 'Enter' && ev.target.matches?.('input.name')) { ev.target.blur(); this._naming = null; this._render(); return; }
         const step = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 }[ev.key];
         if (!step || !ev.target.closest?.('.track')) return;
         ev.preventDefault();
@@ -587,8 +699,9 @@ class SmartHRTOrchestratorCard extends HTMLElement {
     }
     const title = this._config.name ? `<div class="title">${esc(this._config.name)}</div>` : '';
     const buttons = () => [...this.shadowRoot.querySelectorAll('[data-do], .track')];
+    if (this._expert && this._draft?.own && !this._sel) this._sel = DAYS[weekday(today(this._hass))];
     const focus = buttons().indexOf(this.shadowRoot.activeElement); // kept for the keyboard
-    this.shadowRoot.innerHTML = `<style>${STYLE}</style><ha-card>${title}<div class="line">${this._sliderHtml(t)}${gear}</div>${this._expert && this._draft ? this._expertHtml(t) : this._frontHtml(t)}
+    this.shadowRoot.innerHTML = `<style>${STYLE}</style><ha-card>${title}<div class="line">${this._expert && this._draft?.own && this._auto ? `<span class="heading">${t('settings')}</span>` : this._sliderHtml(t)}${gear}</div>${this._expert && this._draft ? this._expertHtml(t) : this._frontHtml(t)}
       ${this._msg ? `<div class="note" role="status">${esc(this._msg)}</div>` : ''}</ha-card>`;
     this.shadowRoot.querySelectorAll('ha-state-icon').forEach((el) => { el.hass = this._hass; el.stateObj = s[el.dataset.id]; });
     const track = this.shadowRoot.querySelector('.track');
@@ -605,7 +718,7 @@ class SmartHRTOrchestratorCard extends HTMLElement {
 
   _sliderHtml(t) {
     const st = this._hass.states[this._modeEntity];
-    if (!this._modeEntity) return `<div class="note" style="flex:1">${this._loaded ? t(this._hass.user?.is_admin ? 'setup' : 'ask_admin') : ''}</div>`;
+    if (!this._modeEntity) return `<div class="note" style="flex:1">${this._loaded && !this._expert ? t(this._hass.user?.is_admin ? 'setup' : 'ask_admin') : ''}</div>`;
     const options = st?.attributes.options;
     if (!options?.length) return `<div class="warn" style="flex:1">${t('unavailable')} (${esc(this._modeEntity)})</div>`;
     const i = this._modeIndex();
@@ -632,16 +745,23 @@ class SmartHRTOrchestratorCard extends HTMLElement {
       <button class="link" data-do="new" aria-expanded="${!!this._adding}">+ ${t('add_recovery')}</button>${add ? `<div class="chips">${add}</div>${off ? `<div class="note">${t('save_first')}</div>` : ''}` : ''}</div>`;
   }
 
+  /** "HOME from", "Sat 2 Jan" */
+  _backText(t, back) {
+    const label = back ? new Intl.DateTimeFormat(langOf(this._hass).replace('_', '-'), { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).format(toDate(back)) : '—';
+    const mode = back && this._orch?.week?.[weekday(back)]; // usual mode of that day
+    return { label, from: mode ? esc(tr(this._hass, 'mode_from').replace('{mode}', () => mode)) : t('back') };
+  }
+
   _dateHtml(t) {
     if (!this._hass.states[this._dateEntity]) return '';
     const now = today(this._hass), back = this._return();
     const n = back ? Math.max(diffDays(back, now) - 1, 0) : 0;
     const count = new Intl.NumberFormat(langOf(this._hass).replace('_', '-'), { style: 'unit', unit: 'day', unitDisplay: 'narrow' }).format(n);
-    const label = back ? new Intl.DateTimeFormat(langOf(this._hass).replace('_', '-'), { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).format(toDate(back)) : '—';
+    const { label, from } = this._backText(t, back);
     return `<div class="step" role="group" aria-label="${t('days_left')}" title="${t('days_left')}">
         <button data-do="days" data-v="${n - 1}" aria-label="${t('less')}"${n ? '' : ' disabled'}>−</button><span class="n">${esc(count)}</span>
         <button data-do="days" data-v="${n + 1}" aria-label="${t('more')}">+</button></div>
-      <button class="date" data-do="pick" title="${t('pick')}"><small>${t('back')}</small>${esc(label)}
+      <button class="date" data-do="pick" title="${t('back')} ${esc(label)}. ${t('pick')}"><small>${from}</small>${esc(label)}
         <input type="date" tabindex="-1" aria-hidden="true" min="${addDays(now, 1)}" value="${back || ''}"></button>`;
   }
 
@@ -653,7 +773,7 @@ class SmartHRTOrchestratorCard extends HTMLElement {
     const idle = evening?.state !== 'on' && !rooms.some((id) => this._hass.states[id]?.state === 'on');
     const items = [...own, ...list(this._config.toggles).map((id) => this._hass.states[id]).filter(Boolean)].map((st) => {
       const on = st.state === 'on', name = st === evening ? t('evening') : esc(st.attributes.friendly_name || st.entity_id);
-      return `<button class="toggle${on ? ' on' : ''}" data-do="toggle" data-v="${esc(st.entity_id)}" aria-pressed="${on}" title="${st !== evening ? name : !idle ? t('evening_help') : t(rooms.length ? 'evening_idle' : 'evening_none')}"${st === evening && idle ? ' disabled' : ''}><ha-state-icon data-id="${esc(st.entity_id)}"></ha-state-icon><span class="lbl">${name}</span></button>`;
+      return `<button class="toggle${on ? ' on' : ''}" data-do="toggle" data-v="${esc(st.entity_id)}" aria-pressed="${on}" title="${st !== evening ? name : !idle ? t('evening_help').replace('{t}', esc(evening.attributes.stop || '23:59')) : t(rooms.length ? 'evening_idle' : 'evening_none')}"${st === evening && idle ? ' disabled' : ''}><ha-state-icon data-id="${esc(st.entity_id)}"></ha-state-icon><span class="lbl">${name}</span></button>`;
     });
     return items.length ? `<div class="toggles">${items.join('')}</div>` : '';
   }
@@ -661,9 +781,9 @@ class SmartHRTOrchestratorCard extends HTMLElement {
   _expertHtml(t) {
     const d = this._draft;
     const color = (id) => (id === null ? '' : `--c:${COLORS[d.modes.findIndex((m) => m.id === id) % COLORS.length]}`);
-    const current = this._hass.states[d.modeEntity]?.state;
     const dayName = new Intl.DateTimeFormat(langOf(this._hass).replace('_', '-'), { weekday: 'short', timeZone: 'UTC' });
     let body = '';
+    if (d.own) return this._dayHtml(t);
     if (d.modes.length) {
       const week = DAYS.map((day, i) => {
         const id = d.week[day], n = id === null ? null : d.modes.find((x) => x.id === id).name, label = dayName.format(toDate(`2024-01-0${i + 1}`)); // a Monday
@@ -676,45 +796,89 @@ class SmartHRTOrchestratorCard extends HTMLElement {
         const on = m.rooms.includes(x.id);
         return `<button class="chip${on ? ' on' : ''}" data-do="room" data-m="${m.id}" data-v="${esc(x.id)}" aria-pressed="${on}">${esc(x.name)}</button>`;
       }).join('');
-      if (d.own) {
-        body = this._categoriesHtml(t, week, inst, chips, color, current);
-      } else {
-        const rows = d.modes.map((m) => `<div class="row" style="${color(m.id)}"><span class="dot"></span>${esc(m.name)}${m.lost ? ` ⚠ ${t('unknown')}` : ''}<div class="chips">${chips(m)}</div></div>`).join('');
-        body = `<h4>${t('week')}</h4><div class="note">${t('week_help')}</div><div class="week">${week}</div>
+      const rows = d.modes.map((m) => `<div class="row" style="${color(m.id)}"><span class="dot"></span>${esc(m.name)}${m.lost ? ` ⚠ ${t('unknown')}` : ''}<div class="chips">${chips(m)}</div></div>`).join('');
+      body = `<h4>${t('week')}</h4><div class="note">${t('week_help')}</div><div class="week">${week}</div>
         <h4>${t('rooms')}</h4><div class="note">${inst.length ? t('rooms_help') : t('no_smarthrt')}</div>${rows}`;
-      }
     }
-    const builtin = !d.own && this._hass.services?.smarthrt_card?.set_modes
+    const builtin = this._hass.services?.smarthrt_card?.set_modes
       ? `<div class="note">${t('builtin_help')}</div><button class="save" data-do="builtin"${this._busy ? ' disabled' : ''}>${t(d.modeEntity ? 'builtin' : 'create_modes')}</button>` : '';
     const can = d.modes.length && !this._busy && (d.dirty || !this._auto);
-    return `${builtin}${d.own ? '' : '<div class="form"></div>'}${body}${this._recoveriesHtml(t)}<div class="foot">
+    return `${builtin}<div class="form"></div>${body}${this._recoveriesHtml(t)}<div class="foot">
       <button class="save" data-do="save"${can ? '' : ' disabled'}>${t(this._auto ? 'save' : 'create')}</button>
       ${this._hass.states[this._auto] ? `<button class="link" data-do="open">${t('open')}</button>` : ''}</div>`;
   }
 
-  /** Built-in modes: typical week, absences, evening. */
-  _categoriesHtml(t, week, inst, chips, color, current) {
-    const d = this._draft;
-    const usual = d.modes.filter((m) => !m.away), away = d.modes.filter((m) => m.away);
-    const sw = (what, on, label) => `<button class="sw${on ? ' on' : ''}" data-do="${what}" role="switch" aria-checked="${on}" title="${t('enabled')}" aria-label="${label}"></button>`;
-    const input = (m) => `<input class="name" data-id="${m.id}" value="${esc(m.name)}" aria-label="${t('mode_name')}">`;
-    const del = (m, off) => `<button class="del" data-do="remove" data-v="${m.id}" title="${t('remove_mode')}" aria-label="${t('remove_mode')}: ${esc(m.name)}"${off ? ' disabled' : ''}>✕</button>`;
-    const names = (m) => inst.filter((x) => m.rooms.includes(x.id)).map((x) => esc(x.name)).join(', ') || t('all_off');
-    // The first mode and the first absence are permanent: renamed rather than removed
-    const mode = (m, i) => `<div class="mode" style="${color(m.id)}"><span class="id"><span class="dot"></span>${input(m)}${i ? del(m, m.from === current) : ''}</span><div class="chips">${chips(m)}</div></div>`;
-    const absence = (m, i) => {
-      const open = this._open.has(m.id);
-      return `<div class="mode"><span class="id"><span class="dot"></span>${input(m)}</span><button class="more" data-do="more" data-v="${m.id}" aria-expanded="${open}" title="${t('rooms_away')}">${open ? t('rooms_away') : names(m)} ${open ? '▾' : '▸'}</button>${i ? `<span class="end">${del(m, m.from === current)}</span>` : ''}${open ? `<div class="chips all">${chips(m)}</div>` : ''}</div>`;
-    };
-    const evening = !d.eveningOn ? '' : `<div class="chips">${inst.filter((x) => !x.fixed).map((x) => {
-      const on = d.evening.includes(x.id);
-      return `<button class="chip${on ? ' on' : ''}" data-do="evening" data-v="${esc(x.id)}" aria-pressed="${on}">${esc(x.name)}</button>`;
-    }).join('')}</div>`;
-    return `<div class="cat"><h4 title="${t('week_help')}">${t('week')}</h4><div class="week">${week}</div>${inst.length ? '' : `<div class="note">${t('no_smarthrt')}</div>`}
-        ${usual.map(mode).join('')}<button class="link" data-do="add">+ ${t('add_mode')}</button></div>
-      <div class="cat"><h4 title="${t('absence_help')}">${t('absences')}<small>${t('until_back')}</small></h4>
-        ${away.map(absence).join('')}<button class="link" data-do="add-away">+ ${t('add_absence')}</button></div>
-      <div class="cat"><h4 title="${t('evening_help')}">${t('evening')}<small>→ 23:59</small>${sw('evening-on', d.eveningOn, t('evening'))}</h4>${evening}</div>`;
+  /** Days of a mode: "Mon → Fri", else "Mon, Wed". */
+  _daysOf(id, fmt) {
+    const at = DAYS.map((x, i) => (this._draft.week[x] === id ? i : -1)).filter((i) => i >= 0), name = (i) => fmt.format(toDate(`2024-01-0${i + 1}`));
+    return at.length > 2 && at.at(-1) - at[0] === at.length - 1 ? `${name(at[0])} → ${name(at.at(-1))}` : at.map(name).join(', ');
+  }
+
+  /** Built-in modes: one day of the typical week, the absences or the evening; same list, same gesture. */
+  _dayHtml(t) {
+    const d = this._draft, sel = this._sel, edit = !!this._editing, lang = langOf(this._hass).replace('_', '-');
+    const day = (weekdayStyle) => new Intl.DateTimeFormat(lang, { weekday: weekdayStyle, timeZone: 'UTC' });
+    const [narrow, short, long] = ['narrow', 'short', 'long'].map(day);
+    const now = today(this._hass), nowDay = DAYS[weekday(now)], real = this._unusual(), current = real.mode;
+    const unusual = this._live && real.days.includes(sel); // the mode in use is shown, not the usual one
+    const cap = (x) => x.charAt(0).toLocaleUpperCase(lang) + x.slice(1);
+    const strip = DAYS.map((x, i) => {
+      const other = this._live && real.days.includes(x), m = other ? current : d.modes.find((y) => y.id === d.week[x]), date = toDate(`2024-01-0${i + 1}`), what = m ? esc(m.name) : t('none'); // a Monday
+      return `<button class="d${x === sel ? ' sel' : ''}${x === nowDay ? ' today' : ''}" data-do="sel" data-v="${x}" aria-pressed="${x === sel}" title="${what}" aria-label="${esc(long.format(date))}: ${what}">${esc(narrow.format(date))}<b${other ? ' class="real"' : ''} data-m="${m?.id ?? ''}">${m ? esc(shortMode(m.name)) : '–'}</b></button>`;
+    }).join('');
+    const eveningHelp = t('evening_help').replace('{t}', esc(d.eveningStop));
+    const firstAway = d.modes.find((m) => m.away);
+    const extra = `<button class="x${sel === 'away' ? ' sel' : ''}" data-do="sel" data-v="away" aria-pressed="${sel === 'away'}" title="${t('absence_help')}">${esc(splitMode(firstAway?.name || '').icon || '✈️')} ${t('absences')}</button>
+      <button class="x${sel === 'evening' ? ' sel' : ''}" data-do="sel" data-v="evening" aria-pressed="${sel === 'evening'}" title="${eveningHelp}">🌙 ${t('evening')}</button>`;
+
+    const night = sel === 'evening', away = sel === 'away', mode = night ? null : this._shown();
+    const inst = this._instances(), all = night ? inst.filter((x) => !x.fixed) : inst;
+    const chosen = night ? (d.eveningOn ? d.evening : []) : mode?.rooms || [];
+    // An instance of the settings that no longer exists stays visible while editing, to be removed
+    const gone = chosen.filter((id) => !inst.some((x) => x.id === id)).map((id) => ({ id, name: `⚠ ${id}`, gone: true }));
+    const rows = (edit ? (night && !d.eveningOn) || (!night && !mode) ? [] : [...all, ...gone] : all.filter((x) => chosen.includes(x.id))).map((x) => {
+      const on = chosen.includes(x.id), i = x.gone ? {} : this._details(x), at = (k, v) => (v ? t(k).replace('{t}', esc(v)) : '');
+      const run = !edit && !night && i.on && i.running && sel === nowDay;
+      const planned = !night && !away && i.on && i.start && DAYS[weekday(i.start.day)] === sel ? i.start.at : '';
+      const info = x.fix ? `⚠ ${t(x.fix)}` : night ? at('stops', i.stop) : edit ? at('target', i.target) : run ? t('running') : at('starts', planned);
+      const tint = edit && !on ? 'var(--secondary-text-color)' : run ? 'var(--state-climate-heat-color, #ff8100)' : 'var(--primary-color)';
+      const act = edit ? `data-do="${night ? 'evening' : 'room'}" data-m="${mode?.id ?? ''}" data-v="${esc(x.id)}" role="checkbox" aria-checked="${on}"` : x.fix ? `data-do="fix" data-v="${esc(x.dev)}"` : `data-do="show" data-v="${esc(x.climate || x.id)}"`;
+      return `<button class="r${edit && !on ? ' no' : ''}" ${act}><span class="i" style="--i:${tint}"><ha-icon icon="${x.fixed ? 'mdi:water-boiler' : 'mdi:radiator'}"></ha-icon></span><span class="w">${esc(x.name)}${info ? `<small>${info}</small>` : ''}</span>${edit ? `<span class="box${on ? ' on' : ''}">${on ? '✓' : ''}</span>` : night ? '' : `<span class="at">${esc(i.target || '')}</span>`}</button>`;
+    }).join('');
+
+    // Header: what is shown, and for which days
+    const days = mode && !away ? esc(this._daysOf(mode.id, short)) : '';
+    const isNow = sel === nowDay && mode && mode === current ? `${esc(cap(new Intl.RelativeTimeFormat(lang, { numeric: 'auto' }).format(0, 'day')))} · ` : '';
+    const name = night ? `🌙 ${t('evening')}` : away ? (edit ? t('absences') : esc(mode?.name)) : edit && !unusual ? esc(cap(long.format(toDate(`2024-01-0${DAYS.indexOf(sel) + 1}`)))) : mode ? esc(mode.name) : t('none');
+    const back = this._return(), until = back ? `${t('back')} ${esc(this._backText(t, back).label)}` : '';
+    const sub = night ? `${t('evening_to')} ${esc(d.eveningStop)}` : unusual ? `${isNow || `${esc(cap(long.format(toDate(`2024-01-0${DAYS.indexOf(sel) + 1}`))))} · `}${until}` : away ? t('until_back') : edit ? (mode ? `${esc(mode.name)} : ${days}` : '') : isNow + days;
+    const sw = night ? `<button class="sw${d.eveningOn ? ' on' : ''}" data-do="evening-on" role="switch" aria-checked="${d.eveningOn}" title="${t('enabled')}" aria-label="${t('evening')}"${edit ? '' : ' disabled'}></button>` : '';
+    const hours = !night || !edit || !d.eveningOn ? '' : `<label class="until">${t('evening_stop')} <select>${[...new Set([...EVENING_HOURS, d.eveningStop])].map((h) => `<option${h === d.eveningStop ? ' selected' : ''}>${esc(h)}</option>`).join('')}</select></label>`;
+    const done = this._auto ? 'save' : 'edited'; // first setup: everything is created by the button below
+    const pen = `<button class="pen${edit ? ' on' : ''}" data-do="${edit ? done : 'edit'}" title="${t(edit ? 'save' : 'edit')}" aria-label="${t(edit ? 'save' : 'edit')}"${this._busy ? ' disabled' : ''}><ha-icon icon="mdi:${edit ? 'check' : 'pencil'}"></ha-icon></button>`;
+
+    const swap = real.days.length && !night && !away && !edit ? `<button class="pen${this._live ? '' : ' typical'}" data-do="live" title="${t('week')}" aria-label="${t('week')}" aria-pressed="${!this._live}"><ha-icon icon="mdi:calendar-week"></ha-icon></button>` : '';
+
+    // Type of the day, or which absence; the first of each and the one in use are never removed
+    const kinds = night || unusual ? [] : d.modes.filter((m) => !!m.away === away);
+    const chips = !edit && !(away && kinds.length > 1) ? '' : night || unusual ? '' : `<div class="modes">${kinds.map((m, i) => (edit && m.id === this._naming
+      ? `<input class="name" data-id="${m.id}" value="${esc(m.name)}" aria-label="${t('mode_name')}">${i ? `<button class="del" data-do="remove" data-v="${m.id}" title="${t('remove_mode')}" aria-label="${t('remove_mode')}: ${esc(m.name)}"${m === current ? ' disabled' : ''}><ha-icon icon="mdi:delete-outline"></ha-icon></button>` : ''}`
+      : `<button class="chip${m === mode ? ' on' : ''}" data-do="mode" data-v="${m.id}" aria-pressed="${m === mode}"${edit && m === mode ? ` title="${t('mode_name')}"` : ''}>${esc(m.name)}${edit && m === mode ? ' ✎' : ''}</button>`)).join('')}${edit ? `<button class="chip" data-do="add" title="${t(away ? 'add_absence' : 'add_mode')}">+ ${t(away ? 'new_absence' : 'new_mode')}</button>` : ''}</div>`;
+    const note = !inst.length ? t('no_smarthrt') : edit && mode?.away ? t('rooms_away') : !rows && !edit ? (night ? '–' : mode ? t('all_off') : t('none')) : '';
+
+    // Never switched off by any mode: said, since nothing else would show it
+    const used = new Set(d.modes.flatMap((m) => m.rooms));
+    const orphans = edit ? [] : inst.filter((x) => !used.has(x.id) && this._details(x).on);
+    const hidden = edit || night ? [] : inst.filter((x) => x.fix && !chosen.includes(x.id));
+    const alerts = orphans.map((x) => `<button class="warn fix" data-do="edit">⚠ ${esc(x.name)} – ${t('orphan')} ›</button>`).join('') + hidden.map((x) => this._fixHtml(t, x)).join('');
+    const off = night || !mode ? 0 : inst.filter((x) => used.has(x.id) && !chosen.includes(x.id)).length;
+    const leave = this._auto && d.dirty; // leaving the page would lose the changes
+    const add = this._adding ? `<div class="chips">${Object.keys(ADD).map((k) => `<button class="chip" data-do="go" data-v="${ADD[k]}"${leave ? ` disabled title="${t('save_first')}"` : ''}>${t(k)}</button>`).join('')}</div>${leave ? `<div class="note">${t('save_first')}</div>` : ''}` : '';
+    const end = edit ? '' : `<div class="end"><button class="link" data-do="new" aria-expanded="${!!this._adding}">+ ${t('add_recovery')}</button>${off ? `<button class="link quiet" data-do="edit">${t('off_count').replace('{n}', off)}</button>` : ''}</div>${add}`;
+    const foot = !this._auto ? `<div class="foot"><button class="save" data-do="save"${this._busy ? ' disabled' : ''}>${t('create')}</button>${d.modeEntity ? '' : `<button class="link" data-do="helper"${this._busy ? ' disabled' : ''}>${t('use_helper')}</button>`}</div>`
+      : edit && this._hass.states[this._auto] ? `<button class="link" data-do="open">${t('open')}</button>` : '';
+    return `<div class="strip">${strip}</div><div class="extra">${extra}</div>
+      <div class="head"><span>${name}<small>${sub}</small></span>${sw}${swap}${pen}</div>${chips}${hours}${note ? `<div class="note">${note}</div>` : ''}${rows}${alerts}${end}${foot}`;
   }
 
   /** Entity pickers: one <ha-form>, kept between renders. */
@@ -741,6 +905,7 @@ class SmartHRTOrchestratorCard extends HTMLElement {
   _click(ev) {
     const el = ev.target.closest?.('[data-do]');
     if (!el || el.disabled) return;
+    this.shadowRoot.querySelector('input.name:focus')?.blur(); // on a phone, a button does not take the focus
     const v = el.dataset.v;
     switch (el.dataset.do) {
       case 'expert': this._toggleExpert(); break;
@@ -753,13 +918,18 @@ class SmartHRTOrchestratorCard extends HTMLElement {
         m.rooms = m.rooms.includes(v) ? m.rooms.filter((x) => x !== v) : [...m.rooms, v];
       }); break;
       case 'evening': this._edit((d) => { d.evening = d.evening.includes(v) ? d.evening.filter((x) => x !== v) : [...d.evening, v]; }); break;
-      case 'add': this._addMode(false); break;
-      case 'add-away': this._addMode(true); break;
+      case 'add': this._addMode(); break;
+      case 'live': this._live = !this._live; this._sel = DAYS[weekday(today(this._hass))]; this._render(); break;
+      case 'sel': this._sel = v; this._naming = null; this._render(); break;
+      case 'edit': this._editing = true; this._msg = ''; this._render(); break;
+      case 'edited': this._editing = this._naming = null; this._render(); break;
+      case 'mode': this._pickMode(Number(v)); break;
+      case 'show': this.dispatchEvent(new CustomEvent('hass-more-info', { detail: { entityId: v }, bubbles: true, composed: true })); break;
       case 'evening-on': this._edit((d) => { d.eveningOn = !d.eveningOn; }); break;
-      case 'more': if (!this._open.delete(Number(v))) this._open.add(Number(v)); this._sig = null; this._render(); break;
       case 'remove': this._removeMode(Number(v)); break;
-      case 'builtin': this._useBuiltin(); break;
-      case 'save': this._save(); break;
+      case 'builtin': if (this._draft.modeEntity) this._useBuiltin(); else { this._propose(); this._render(); } break;
+      case 'helper': this._makeDraft(undefined, undefined); this._render(); break;
+      case 'save': if (this._draft.dirty || !this._auto) this._save(); else { this._editing = this._naming = null; this._render(); } break;
       case 'open': this._openAutomation(); break;
       case 'fix': this._openSetup(v); break;
       case 'back': this._setup = null; this._sig = null; this._render(); break;

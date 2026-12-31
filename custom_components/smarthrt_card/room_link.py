@@ -76,6 +76,7 @@ NO_AUTOMATION = "none"  # chosen on purpose: the heaters are driven elsewhere
 # SmartHRT state at the end of a cycle: RCth and RPth are already computed.
 CYCLE_END_STATE = "heating_on"
 NIGHT_STATES = ("detecting_lag", "monitoring", "recovery", "heating_process")
+RECOVERY_STATES = ("recovery", "heating_process")
 
 # The orchestrator also asks for the night just after switching an instance on: done once.
 NIGHT_REPEAT = timedelta(seconds=60)
@@ -203,12 +204,17 @@ class RoomLinks:
         return self.cycle_day(sid) if sid else None
 
     def cycle_day(self, smarthrt_entry_id: str) -> str:
-        """Day (YYYY-MM-DD) of the next target hour at night, else today."""
+        """Day (YYYY-MM-DD) of the next target hour at night, else the day being heated: today, or
+        yesterday after midnight when the stop hour is still to come."""
         now = dt_util.now()
         if self.in_night(smarthrt_entry_id):
             target = self.time_of(smarthrt_entry_id, SMARTHRT_UID_TARGET_HOUR)
             if target <= now.strftime("%H:%M:%S"):
                 now += timedelta(days=1)
+        elif self.in_day(smarthrt_entry_id):
+            start, end = (self.time_of(smarthrt_entry_id, uid) for uid in (SMARTHRT_UID_TARGET_HOUR, SMARTHRT_UID_STOP_HOUR))
+            if now.strftime("%H:%M:%S") < end < start:
+                now -= timedelta(days=1)
         return now.strftime("%Y-%m-%d")
 
     def entry_of(self, entity_id: str) -> str | None:
@@ -463,6 +469,8 @@ class RoomLinks:
         if fixed := self.fixed_of(target_entity):
             if action == "stop":
                 await fixed.async_stop_heater()
+            elif action == "stop_recovery":
+                await fixed.async_stop_recovery()
             return None  # heats by itself when switched on
         sid = self.entry_of(target_entity)
         if sid is None:
@@ -470,6 +478,17 @@ class RoomLinks:
         if action == "start_night":
             await self._async_start_night(sid, target_entity)
             return None
+        if action == "stop_recovery":
+            machine = self._entity("sensor", sid, SMARTHRT_UID_MACHINE_STATE)
+            state = self.hass.states.get(machine) if machine else None
+            if state is None or state.state not in RECOVERY_STATES:
+                _LOGGER.debug("%s: no recovery in progress, stop_recovery ignored", target_entity)
+                return None
+            # RPth is learned from the heating done so far, before the heaters are switched off
+            await self.hass.services.async_call(
+                SMARTHRT_DOMAIN, "end_recovery", {"entry_id": sid}, blocking=True
+            )
+            action = "stop"
         if action == "resume":
             if not self.in_day(sid):
                 _LOGGER.debug("%s: outside target hour - stop hour, resume ignored", target_entity)

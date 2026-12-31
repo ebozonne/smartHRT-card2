@@ -49,12 +49,12 @@ SERVICE_PAUSE_LEARNING = "pause_learning"
 ATTR_AUTOMATION = "automation"
 ATTR_ACTION = "action"
 # resume = heat only between the target hour and the stop hour (day-time arrival)
-COMMAND_ACTIONS = ("stop", "heat", "resume", "start_night")
+COMMAND_ACTIONS = ("stop", "heat", "resume", "start_night", "stop_recovery")
 
 # House mode and return date (orchestrator): {"modes": [...], "mode": str,
 #                                             "return_date": "YYYY-MM-DD"|None, "auto": bool,
 #   "evening": [<smarthrt entry_id>, ...], "evening_hours": {<smarthrt entry_id>: normal stop hour},
-#   "evening_end": ISO datetime|None, "evening_enabled": bool,
+#   "evening_end": ISO datetime|None, "evening_enabled": bool, "evening_stop": postponed stop hour,
 #   "away": [absence modes, the permanent one first; one missing from "modes" is disabled]|None}
 OPT_HOUSE = "house"
 HOUSE_ID = "house"  # device identifier
@@ -66,6 +66,7 @@ ATTR_MODE = "mode"
 ATTR_RETURN_DATE = "return_date"
 ATTR_EVENING = "evening"
 ATTR_EVENING_ENABLED = "evening_enabled"
+ATTR_EVENING_STOP = "evening_stop"
 ATTR_AWAY = "away"
 
 # Instances whose entities were already hidden (tidy.py): [<smarthrt entry_id>, <subentry_id>, "own"]
@@ -80,6 +81,7 @@ CONF_TARGET_HOUR = "target_hour"
 CONF_DURATION = "duration"  # minutes
 CONF_ENABLED = "enabled"
 CONF_HEATING = "heating"
+CONF_SKIP = "skip"  # target hour (ISO) of the heating stopped by the user
 
 # Service called by the card's ⏰ button.
 SERVICE_LINK_ALARM = "link_alarm"

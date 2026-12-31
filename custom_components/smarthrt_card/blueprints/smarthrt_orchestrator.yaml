@@ -246,7 +246,8 @@ actions:
       current: "{{ states(mode_entity) }}"
       # One rule: an instance is on if the day it works for needs it. That day is the day
       # of its next target hour at night, else today. Mode of a day: the current one before
-      # the return date, then the typical week.
+      # the return date, then the typical week. After midnight, an evening going on holds the
+      # mode back: only the instances already in their night work for the new day.
       plan: >-
         {% set today = now().strftime('%Y-%m-%d') %}
         {% set back = (states(return_date) if return_date not in ['', none, []] else '')[:10] %}
@@ -254,7 +255,7 @@ actions:
         {% for sw in all_switches if sw in cycle.days %} {# not a deleted instance #}
           {% set day = cycle.days[sw] %}
           {% set m = namespace(mode=current, used=false) %}
-          {% if back is match('[0-9]{4}-') and day > today and day >= back %}
+          {% if back is match('[0-9]{4}-') and (day > today or cycle.held | default(false)) and day >= back %}
             {% set wd = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'][strptime(day, '%Y-%m-%d').weekday()] %}
             {% for i in range(4) if names[i] not in ['', none] and wd in week[i] %}
               {% if loop.first %}{% set m.mode = names[i] %}{% endif %}

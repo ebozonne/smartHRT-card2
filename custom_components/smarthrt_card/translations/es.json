@@ -3,12 +3,15 @@
     "step": {
       "user": {
         "title": "SmartHRT Card",
-        "description": "Proporciona la tarjeta SmartHRT. Un enlace de alarma (la hora objetivo sigue la próxima alarma de un teléfono) se crea habitación por habitación desde el botón ⏰ de la tarjeta."
+        "description": "Proporciona las tarjetas SmartHRT, las automatizaciones de calefacción y un panel listo para usar. En este paso no cambia nada en su casa."
       }
     },
     "abort": {
-      "already_configured": "SmartHRT Card ya está configurado.",
-      "no_smarthrt": "No se encontró ninguna instancia de SmartHRT. Instale y configure SmartHRT primero."
+      "already_configured": "SmartHRT Card ya está configurado."
+    },
+    "create_entry": {
+      "default": "**Siguiente paso:** abra [Paneles]({dashboards}) → **Añadir panel** → **SmartHRT**. Allí le espera una tarjeta por recuperación: ⚠ conecta sus radiadores.",
+      "no_smarthrt": "**Siguiente paso:** [añada SmartHRT]({add_smarthrt}), una vez por habitación, y luego abra [Paneles]({dashboards}) → **Añadir panel** → **SmartHRT**.\n\n¿No encuentra SmartHRT? Instálelo primero desde el Marketplace: github.com/CorentinBarban/SmartHRT.\n\n¿Solo un termo eléctrico? [SmartHRT Card]({card}) → **Añadir una recuperación de duración fija**."
     }
   },
   "config_subentries": {
@@ -121,11 +124,15 @@
         },
         "evening": {
           "name": "Velada",
-          "description": "Una entidad de cada instancia SmartHRT cuyo corte se retrasa a las 23:59 con el interruptor Velada."
+          "description": "Una entidad de cada instancia SmartHRT cuyo corte se retrasa a la hora elegida para la velada con el interruptor Velada."
         },
         "evening_enabled": {
           "name": "Velada activada",
           "description": "Desactivada: el botón Velada se oculta y no hace nada, las instancias elegidas se conservan."
+        },
+        "evening_stop": {
+          "name": "Hora de corte de la velada",
+          "description": "Corte retrasado, hasta la mañana siguiente (23:59 por defecto). Una velada en curso la sigue."
         },
         "away": {
           "name": "Ausencias",

@@ -3,12 +3,15 @@
     "step": {
       "user": {
         "title": "SmartHRT Card",
-        "description": "Fournit la carte SmartHRT. Un lien réveil (l'heure cible suit la prochaine alarme d'un téléphone) se crée pièce par pièce depuis le bouton ⏰ de la carte."
+        "description": "Fournit les cartes SmartHRT, les automatisations de chauffage et un tableau de bord prêt à l'emploi. Rien ne change chez vous à cette étape."
       }
     },
     "abort": {
-      "already_configured": "SmartHRT Card est déjà configuré.",
-      "no_smarthrt": "Aucune instance SmartHRT trouvée. Installez et configurez SmartHRT d'abord."
+      "already_configured": "SmartHRT Card est déjà configuré."
+    },
+    "create_entry": {
+      "default": "**Ensuite :** ouvrez [Tableaux de bord]({dashboards}) → **Ajouter un tableau de bord** → **SmartHRT**. Une carte par relance vous y attend : ⚠ *Radiateurs à choisir* relie ses radiateurs.",
+      "no_smarthrt": "**Ensuite :** [ajoutez SmartHRT]({add_smarthrt}), une fois par pièce, puis ouvrez [Tableaux de bord]({dashboards}) → **Ajouter un tableau de bord** → **SmartHRT**.\n\nSmartHRT est introuvable ? Installez-le d'abord depuis la Marketplace : github.com/CorentinBarban/SmartHRT.\n\nSeulement un chauffe-eau ? [SmartHRT Card]({card}) → **Ajouter une relance à durée fixe**."
     }
   },
   "config_subentries": {
@@ -127,7 +130,7 @@
         },
         "action": {
           "name": "Action",
-          "description": "stop (couper), heat (chauffer), resume (chauffer seulement entre l'heure cible et l'heure de coupure) ou start_night (nouveau cycle de nuit SmartHRT, seulement entre l'heure de coupure et l'heure cible)."
+          "description": "stop (couper), heat (chauffer), resume (chauffer seulement entre l'heure cible et l'heure de coupure), start_night (nouveau cycle de nuit SmartHRT, seulement entre l'heure de coupure et l'heure cible) ou stop_recovery (terminer la relance en cours, en tirer le RPth, puis couper les radiateurs)."
         }
       }
     },
@@ -169,11 +172,15 @@
         },
         "evening": {
           "name": "Soirée",
-          "description": "Une entité de chaque instance SmartHRT dont l'interrupteur Soirée repousse la coupure à 23:59."
+          "description": "Une entité de chaque instance SmartHRT dont l'interrupteur Soirée repousse la coupure à l'heure choisie pour la soirée."
         },
         "evening_enabled": {
           "name": "Soirée activée",
           "description": "Désactivée : le bouton Soirée est masqué et sans effet, les instances choisies sont gardées."
+        },
+        "evening_stop": {
+          "name": "Heure de coupure de la soirée",
+          "description": "Coupure repoussée, jusqu'au lendemain matin (23:59 par défaut). Une soirée en cours la suit."
         },
         "away": {
           "name": "Absences",

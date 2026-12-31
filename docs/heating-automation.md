@@ -89,7 +89,7 @@ actions:
 
 | Action | Role |
 |---|---|
-| `smarthrt_card.heating_now` | stop or heat at once: `stop`, `heat`, `resume` (heats only within the heated period), `start_night` (starts the night) |
+| `smarthrt_card.heating_now` | stop or heat at once: `stop`, `heat`, `resume` (heats only within the heated period), `start_night` (starts the night), `stop_recovery` (stops the recovery in progress, once its RPth is learned) |
 | `smarthrt_card.pause_learning` | do not learn from this night (window open, for instance) |
 | `smarthrt_card.link_automation` | link an automation to a room without a card |
 

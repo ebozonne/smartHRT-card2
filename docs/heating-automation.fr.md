@@ -89,7 +89,7 @@ actions:
 
 | Action | Rôle |
 |---|---|
-| `smarthrt_card.heating_now` | couper ou chauffer tout de suite : `stop`, `heat`, `resume` (chauffe seulement en période chauffée), `start_night` (commence la nuit) |
+| `smarthrt_card.heating_now` | couper ou chauffer tout de suite : `stop`, `heat`, `resume` (chauffe seulement en période chauffée), `start_night` (commence la nuit), `stop_recovery` (arrête la relance en cours, après avoir appris son RPth) |
 | `smarthrt_card.pause_learning` | ne pas apprendre de cette nuit (fenêtre ouverte, par exemple) |
 | `smarthrt_card.link_automation` | relier une automatisation à une pièce sans carte |
 

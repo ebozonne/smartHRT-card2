@@ -4,15 +4,17 @@ Created on demand by the `set_modes` service (settings of the orchestrator card)
 device with a select (mode), a date (return to the typical week) and a switch (evening). The
 typical week is read from the orchestrator automation using this select, so it is set in one
 place only.
-Evening on: the stop hours of the chosen instances are postponed to 23:59; off (by hand or by
-itself at 05:00): back to their normal hours, kept in the options meanwhile.
+Evening on: the stop hours of the chosen instances are postponed to the hour of the settings
+(23:59 by default, up to the next morning); off (by hand, or by itself after this stop): back to
+their normal hours, kept in the options meanwhile. After midnight, the day goes on until this
+stop: the mode changes only then.
 """
 
 from __future__ import annotations
 
 import asyncio
 from collections.abc import Callable
-from datetime import date, timedelta
+from datetime import date
 import logging
 from typing import Any
 
@@ -25,7 +27,7 @@ from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.entity import Entity
-from homeassistant.helpers.event import async_track_time_change
+from homeassistant.helpers.event import async_track_point_in_time, async_track_time_change
 from homeassistant.helpers.start import async_at_started
 from homeassistant.util import dt as dt_util
 
@@ -63,11 +65,18 @@ def ws_orchestrators(hass: HomeAssistant, connection: websocket_api.ActiveConnec
         result.append({
             "entity_id": auto, "name": state.name if state else auto,
             "mode_entity": inputs.get("mode_entity"), "return_date": inputs.get("return_date") or None,
+            "week": week_of(inputs),
         })
     connection.send_result(msg["id"], result)
 
 
 WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+
+
+def week_of(inputs: dict[str, Any]) -> house_logic.Week:
+    """Usual mode of each weekday in an orchestrator (first mode, as in the blueprint)."""
+    slots = [(inputs.get(f"mode_{i}_name"), inputs.get(f"mode_{i}_days") or []) for i in range(1, 5)]
+    return [next((name for name, days in slots if name and day in days), None) for day in WEEKDAYS]
 
 
 class House:
@@ -86,6 +95,8 @@ class House:
         self.evening_rooms: list[str] = list(data.get("evening", []))  # SmartHRT entry_ids
         self.evening_hours: dict[str, str] = dict(data.get("evening_hours", {}))  # not empty = on
         self.evening_end = dt_util.parse_datetime(data.get("evening_end") or "")
+        self.evening_stop: str = data.get("evening_stop") or house_logic.EVENING_STOP
+        self._unsub_evening: CALLBACK_TYPE | None = None
         self._evening_lock = asyncio.Lock()
         self._persist = persist
         self._unsubs: list[CALLBACK_TYPE] = []
@@ -98,9 +109,6 @@ class House:
             async_track_time_change(self.hass, self._on_new_day, hour=0, minute=0, second=0),
             self.hass.bus.async_listen(EVENT_AUTOMATION_RELOADED, self._on_week_changed),
             async_at_started(self.hass, self._on_new_day),  # stopped at midnight: catch up
-            async_track_time_change(
-                self.hass, self._on_evening_end, hour=house_logic.EVENING_END_HOUR, minute=0, second=0
-            ),
             async_at_started(self.hass, self._on_evening_end),
         ]
 
@@ -109,6 +117,7 @@ class House:
         for unsub in self._unsubs:
             unsub()
         self._unsubs.clear()
+        self._cancel_evening_end()
 
     @callback
     def add_listener(self, update: Callable[[], None]) -> CALLBACK_TYPE:
@@ -117,14 +126,13 @@ class House:
 
     # ── Typical week ──
     def week(self) -> house_logic.Week:
-        """Usual mode of each weekday, from the orchestrator (first mode, as in the blueprint)."""
+        """Usual mode of each weekday, from the orchestrator."""
         select = er.async_get(self.hass).async_get_entity_id("select", DOMAIN, f"{DOMAIN}_house_mode")
         for auto in sorted(automations_with_blueprint(self.hass, ORCHESTRATOR_PATH)):
             inputs = blueprint_inputs(self.hass, auto)
             if select is None or inputs.get("mode_entity") != select:
                 continue
-            slots = [(inputs.get(f"mode_{i}_name"), inputs.get(f"mode_{i}_days") or []) for i in range(1, 5)]
-            return [next((name for name, days in slots if name and day in days), None) for day in WEEKDAYS]
+            return week_of(inputs)
         return [None] * 7
 
     # ── Changes ──
@@ -142,7 +150,7 @@ class House:
             "return_date": self.back.isoformat() if self.back else None, "auto": self.auto,
             "evening": self.evening_rooms, "evening_hours": self.evening_hours,
             "evening_end": self.evening_end.isoformat() if self.evening_end else None,
-            "evening_enabled": self.evening_enabled, "away": self.away,
+            "evening_enabled": self.evening_enabled, "evening_stop": self.evening_stop, "away": self.away,
         })
         for update in list(self._listeners):
             update()
@@ -150,6 +158,8 @@ class House:
     @callback
     def _on_new_day(self, _now: Any) -> None:
         today = dt_util.now().date()
+        if self.in_evening:
+            return  # rooms still heated for the evening: called again when it ends
         if self.back is not None and self.back > today:
             return
         mode, back = house_logic.new_day(self.week(), today, self.mode, self.back)
@@ -194,6 +204,11 @@ class House:
 
     # ── Evening ──
     @property
+    def in_evening(self) -> bool:
+        """Evening on, postponed stop still to come."""
+        return bool(self.evening_hours and self.evening_end) and dt_util.now() < self.evening_end - house_logic.EVENING_MARGIN
+
+    @property
     def _links(self) -> RoomLinks:
         return self.hass.data[f"{DOMAIN}_room_links"]
 
@@ -209,33 +224,56 @@ class House:
         async with self._evening_lock:
             if self.evening_hours:
                 return
-            now, links = dt_util.now(), self._links
+            now, links, until = dt_util.now(), self._links, self.evening_stop
             hours = {}
             for sid in self.evening_rooms if self.evening_enabled else ():
                 stop = links.time_of(sid, SMARTHRT_UID_STOP_HOUR)
                 target = links.time_of(sid, SMARTHRT_UID_TARGET_HOUR)
-                if house_logic.can_postpone(now.strftime("%H:%M:%S"), target, stop):
+                if house_logic.can_postpone(now.strftime("%H:%M:%S"), target, stop, until):
                     hours[sid] = stop
             if not hours:
                 raise ServiceValidationError(
                     translation_domain=DOMAIN, translation_key="no_evening"
                 )
-            end = now.replace(hour=house_logic.EVENING_END_HOUR, minute=0, second=0, microsecond=0)
-            self.evening_end = end if end > now else end + timedelta(days=1)
+            self.evening_end = house_logic.evening_end(now, until)
             self.evening_hours = hours
             self._save()  # normal hours kept before being replaced
+            self._plan_evening_end()
             for sid in hours:
-                await self._async_set_stop(sid, house_logic.EVENING_STOP)
+                await self._async_set_stop(sid, until)
+
+    @property
+    def _postponed(self) -> str:
+        """Stop hour applied by the evening in progress."""
+        end = self.evening_end
+        return (dt_util.as_local(end) - house_logic.EVENING_MARGIN).strftime("%H:%M:%S") if end else self.evening_stop
+
+    async def async_set_evening_stop(self, until: str) -> None:
+        """Other hour chosen in the settings: the evening in progress follows it."""
+        async with self._evening_lock:
+            old, now, links = self._postponed, dt_util.now(), self._links
+            self.evening_stop = until
+            rooms = [sid for sid in self.evening_hours if links.time_of(sid, SMARTHRT_UID_STOP_HOUR) == old]
+            if old != until and rooms and all(
+                house_logic.before_target(now.strftime("%H:%M:%S"), links.time_of(sid, SMARTHRT_UID_TARGET_HOUR), until)
+                for sid in rooms
+            ):
+                self.evening_end = house_logic.evening_end(now, until)
+                self._plan_evening_end()
+                for sid in rooms:
+                    await self._async_set_stop(sid, until)
+            self._save()
 
     async def async_evening_off(self) -> None:
         async with self._evening_lock:
-            links, now = self._links, dt_util.now().strftime("%H:%M:%S")
+            links, now, until = self._links, dt_util.now().strftime("%H:%M:%S"), self._postponed
+            self._cancel_evening_end()
             for sid, hour in self.evening_hours.items():
-                if links.time_of(sid, SMARTHRT_UID_STOP_HOUR) != house_logic.EVENING_STOP:
+                if links.time_of(sid, SMARTHRT_UID_STOP_HOUR) != until:
                     continue  # changed by hand meanwhile, or instance removed
                 await self._async_set_stop(sid, hour)
                 switch = links.smart_switch(sid)
-                if switch is None or not house_logic.missed_stop(now, hour):
+                if switch is None or not house_logic.missed_stop(now, hour, until):
                     continue
                 # The normal stop hour is over: same steps as at this hour, now
                 if self.hass.states.is_state(switch, "on"):
@@ -244,10 +282,26 @@ class House:
                 self.hass.bus.async_fire(EVENT_NIGHT, {"smart_switch": switch})
             self.evening_hours, self.evening_end = {}, None
             self._save()
+        self._on_new_day(None)  # held back since midnight
+
+    @callback
+    def _cancel_evening_end(self) -> None:
+        if self._unsub_evening:
+            self._unsub_evening()
+            self._unsub_evening = None
+
+    @callback
+    def _plan_evening_end(self) -> None:
+        self._cancel_evening_end()
+        self._unsub_evening = async_track_point_in_time(self.hass, self._on_evening_end, self.evening_end)
 
     async def _on_evening_end(self, _now: Any) -> None:
-        if self.evening_hours and (self.evening_end is None or self.evening_end <= dt_util.now()):
+        if not self.evening_hours:
+            return
+        if self.evening_end is None or self.evening_end <= dt_util.now():
             await self.async_evening_off()
+        else:  # Home Assistant restarted during the evening
+            self._plan_evening_end()
 
 
 class HouseEntity(Entity):

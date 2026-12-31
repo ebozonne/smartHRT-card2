@@ -14,6 +14,7 @@ from . import SmartHRTCardConfigEntry
 from .const import DATA_FIXED, DATA_HOUSE, SMARTHRT_DOMAIN, SMARTHRT_UID_SMART_SWITCH
 from .entity import SmartHRTCardEntity
 from .fixed import FixedEntity
+from .fixed_logic import next_window
 from .house import HouseEntity
 
 
@@ -74,7 +75,8 @@ class Evening(HouseEntity, SwitchEntity):
             reg.async_get_entity_id("switch", SMARTHRT_DOMAIN, f"{sid}_{SMARTHRT_UID_SMART_SWITCH}")
             for sid in self.house.evening_rooms
         ]
-        return {"enabled": self.house.evening_enabled, "smarthrt": [s for s in rooms if s]}  # for the card
+        # For the card
+        return {"enabled": self.house.evening_enabled, "stop": self.house.evening_stop[:5], "smarthrt": [s for s in rooms if s]}
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         await self.house.async_evening_on()
@@ -100,8 +102,10 @@ class FixedSwitch(FixedEntity, SwitchEntity):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         r = self.recovery
+        # Stopped by the user: the next heating is the one of the next day
+        start, end = next_window(r.end, r.target, r.minutes) if r.skip == r.end else (r.start, r.end)
         return {
-            "heater": r.heater, "heating": r.active, "start": r.start.isoformat(), "target": r.end.isoformat(),
+            "heater": r.heater, "heating": r.active, "start": start.isoformat(), "target": end.isoformat(),
             "retries": max(r.attempts - 1, 0), "fault": r.fault,
         }
 

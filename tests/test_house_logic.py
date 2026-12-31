@@ -3,7 +3,7 @@
 import importlib.util
 import pathlib
 import unittest
-from datetime import date
+from datetime import date, datetime
 
 _MOD = pathlib.Path(__file__).resolve().parents[1] / "custom_components" / "smarthrt_card" / "house_logic.py"
 _spec = importlib.util.spec_from_file_location("house_logic", _MOD)
@@ -67,24 +67,46 @@ class NewDay(unittest.TestCase):
 
 
 class Evening(unittest.TestCase):
+    def can(self, now, target, stop, until="23:59:00"):
+        return logic.can_postpone(now, target, stop, until)
+
     def test_stop_still_to_come(self):
-        self.assertTrue(logic.can_postpone("20:00:00", "06:30:00", "22:00:00"))
-        self.assertTrue(logic.can_postpone("05:30:00", "06:30:00", "22:00:00"))
+        self.assertTrue(self.can("20:00:00", "06:30:00", "22:00:00"))
+        self.assertTrue(self.can("05:30:00", "06:30:00", "22:00:00"))
 
     def test_stop_already_over(self):
-        self.assertFalse(logic.can_postpone("22:10:00", "06:30:00", "22:00:00"))
+        self.assertFalse(self.can("22:10:00", "06:30:00", "22:00:00"))
+        self.assertFalse(self.can("01:00:00", "06:30:00", "22:00:00", "02:00:00"))
 
-    def test_morning_or_after_midnight_stop_left_alone(self):
-        self.assertFalse(logic.can_postpone("07:00:00", "18:00:00", "08:00:00"))
-        self.assertFalse(logic.can_postpone("20:00:00", "06:30:00", "01:00:00"))
+    def test_morning_or_later_stop_left_alone(self):
+        self.assertFalse(self.can("07:00:00", "18:00:00", "08:00:00"))
+        self.assertFalse(self.can("20:00:00", "06:30:00", "01:00:00"))
+
+    def test_after_midnight(self):
+        self.assertTrue(self.can("20:00:00", "06:30:00", "22:00:00", "02:00:00"))
+        self.assertTrue(self.can("20:00:00", "06:30:00", "01:00:00", "02:00:00"))
+        self.assertTrue(self.can("00:30:00", "06:30:00", "01:00:00", "02:00:00"))
+        self.assertFalse(self.can("20:00:00", "05:30:00", "22:00:00", "06:00:00"))  # target hour first
 
     def test_unknown_hour(self):
-        self.assertFalse(logic.can_postpone("20:00:00", None, "22:00:00"))
+        self.assertFalse(self.can("20:00:00", None, "22:00:00"))
+
+    def test_moved_during_the_evening(self):
+        self.assertTrue(logic.before_target("23:00:00", "06:30:00", "03:00:00"))
+        self.assertFalse(logic.before_target("23:00:00", "06:30:00", "22:30:00"))  # over
+        self.assertFalse(logic.before_target("23:00:00", None, "03:00:00"))
 
     def test_missed_stop(self):
-        self.assertTrue(logic.missed_stop("22:30:00", "22:00:00"))
-        self.assertFalse(logic.missed_stop("21:00:00", "22:00:00"))
-        self.assertFalse(logic.missed_stop("05:00:00", "22:00:00"))
+        self.assertTrue(logic.missed_stop("22:30:00", "22:00:00", "23:59:00"))
+        self.assertFalse(logic.missed_stop("21:00:00", "22:00:00", "23:59:00"))
+        self.assertFalse(logic.missed_stop("05:00:00", "22:00:00", "23:59:00"))
+        self.assertTrue(logic.missed_stop("00:30:00", "22:00:00", "02:00:00"))
+        self.assertFalse(logic.missed_stop("02:06:00", "22:00:00", "02:00:00"))
+
+    def test_end(self):
+        self.assertEqual(logic.evening_end(datetime(2027, 1, 8, 20), "23:59:00"), datetime(2027, 1, 9, 0, 5))
+        self.assertEqual(logic.evening_end(datetime(2027, 1, 8, 20), "02:00:00"), datetime(2027, 1, 9, 2, 6))
+        self.assertEqual(logic.evening_end(datetime(2027, 1, 9, 0, 30), "02:00:00"), datetime(2027, 1, 9, 2, 6))
 
 
 if __name__ == "__main__":

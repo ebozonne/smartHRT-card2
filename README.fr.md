@@ -37,7 +37,7 @@
 
 * **Glissez vers le mode du jour** : chaque mode allume ses pièces et éteint les autres.
 * **− / +** : sa durée. À cette date, la semaine type s'applique de nouveau toute seule.
-* **Soirée** : les pièces choisies restent chauffées jusqu'à 23:59, ce soir seulement.
+* **Soirée** : les pièces choisies restent chauffées plus tard, ce soir seulement : jusqu'à 23:59, ou l'heure de votre choix jusqu'à 6 h pour les fêtards 🎉.
 
 ### Le chauffe-eau : la même carte
 
@@ -73,14 +73,17 @@
 
 <img src="images/orchestrator-settings_fr.png" alt="Réglages de l'orchestrateur" width="560">
 
-* **Semaine type** : un mode par jour, et les pièces de chaque mode.
-* **Absences** : tout est éteint jusqu'à la date de retour, sauf ce que vous gardez.
-* **Soirée** et **Relances** : les pièces du bouton Soirée ; ajoutez une relance, ou voyez celle qui n'a pas encore de radiateur.
+* **Un jour à la fois** : touchez un jour pour voir ce qui chauffe, et à quelle heure. Touchez une relance : sa carte SmartHRT s'ouvre.
+* **✎** : le type de cette journée, et les relances à cocher. Une coche vaut pour tous les jours du même type.
+* **Absences** : tout est éteint jusqu'à la date de retour, sauf ce que vous cochez.
+* **Soirée** : les pièces du bouton Soirée.
 
 <!-- ha-marketplace:exclude-start -->
 ## 📥 Installation
 
-**En un clic**, depuis la Marketplace (ex-HACS) de Home Assistant :
+**D'abord SmartHRT**, qui calcule les relances : dans la Marketplace, cherchez **SmartHRT** (dépôt [CorentinBarban/SmartHRT](https://github.com/CorentinBarban/SmartHRT)), version **2.3.0** ou plus récente. Pour un chauffe-eau seul, il est inutile.
+
+**Puis la carte, en un clic**, depuis la Marketplace (ex-HACS) de Home Assistant :
 
 [![Ouvrir votre instance Home Assistant et ouvrir un dépôt dans la Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=ebozonne&repository=smartHRT-card2&category=integration)
 
@@ -102,12 +105,12 @@ Avant Home Assistant 2026.11, dans HACS : ⋮ → **Dépôts personnalisés**, t
 
 <!-- ha-marketplace:exclude-end -->
 
-Vous aviez **SmartHRT Card 1** (l'ancienne carte) ou le SmartHRT d'origine en YAML ? Voir [Vous venez d'une ancienne version](docs/upgrade.fr.md). Sinon, passez à la suite.
+Vous aviez **SmartHRT Card 1** (l'ancienne carte) ou le SmartHRT d'origine en YAML ? Voir [Vous venez d'une ancienne version](docs/upgrade.fr.md). Sinon, passez à la suite. Un blocage ? [Questions fréquentes](docs/faq.fr.md).
 
 ## 🔥 Configurer une relance seule
 
 1. **SmartHRT** : **Paramètres → Appareils et services → Ajouter une intégration → SmartHRT**, une instance par pièce.
-2. **Carte** : **Ajouter une carte → SmartHRT Card** sur votre tableau de bord, puis choisissez l'instance dans la liste.
+2. **Carte**, au plus simple : **Paramètres → Tableaux de bord → Ajouter → SmartHRT** les affiche toutes. Ou **Ajouter une carte → SmartHRT Card** sur votre tableau de bord, puis choisissez l'instance.
 3. **Radiateurs** : sur la carte, ⚙ puis le bouton **thermostat**. Choisissez les radiateurs, puis **Créer l'automation**. En attendant, la carte affiche ⚠ *Radiateurs à choisir*.
 4. Facultatif : **🎯 Cible → ⏰ Réveil**, pour que l'heure cible suive votre réveil.
 
@@ -121,14 +124,17 @@ Cliquer sur l'image pour lire la vidéo dans le navigateur. Fichier dans le dép
 
 ## 🗓️ Configurer une semaine type (bêta)
 
-1. **Ajouter une carte → SmartHRT Orchestrator Card**, puis ⚙ (administrateurs) → **Créer les modes**.
-2. **Renommez les modes** en commençant par un emoji, par exemple `🏢 TRAVAIL` : l'emoji représente le mode dans la semaine type et sur les cartes étroites. Sans emoji, c'est la première lettre.
-3. **Semaine type** : touchez chaque jour pour choisir son mode, et choisissez les pièces de chaque mode. Un mode sans pièce les éteint toutes.
-4. **Absences** : jamais dans la semaine type. Ajoutez-en d'autres (vacances…) et touchez *tout éteint* pour garder certaines pièces.
-5. **Soirée** (facultatif, avec son interrupteur) : choisissez ses pièces.
-6. **Créer l'automatisation**, ou **Enregistrer** par la suite.
+1. **Ajouter une carte → SmartHRT Orchestrator Card** (déjà dans le tableau de bord SmartHRT), puis ⚙ (administrateurs). `🏢 TRAVAIL` en semaine, `🏠 MAISON` le week-end et `✈️ ABSENT` sont déjà prêts, avec les SmartHRT allumés à ce moment-là.
+2. **Touchez un jour, puis ✎** : choisissez son type, et cochez les relances de ce type. Aucune coche : tout est éteint.
+3. **Un type de journée en plus**, par exemple le mercredi des enfants : touchez mercredi, ✎, **+ Nouveau mode**, et écrivez `👩‍👧‍👦 ENFANTS`. L'emoji en tête représente le type dans la semaine et sur les cartes étroites. Sans emoji, c'est la première lettre.
+4. **Absences** et **Soirée** (facultatif, avec son interrupteur et son heure de coupure) : même liste, même ✎.
+5. **Créer l'automatisation**. Ensuite, ✓ enregistre vos changements.
 
-Le premier mode et la première absence se renomment, mais ne se suppriment pas. Le mode en cours non plus.
+**Un jour pas comme d'habitude ?** ⚙ s'ouvre sur le mode en cours, et ses jours sont colorés dans la semaine jusqu'à la date de retour. 📅 à côté de ✎ passe à la semaine type.
+
+**Renommer ou supprimer** : en modification, touchez une deuxième fois le type choisi. Le premier type et la première absence se renomment, mais ne se suppriment pas. Le mode en cours non plus.
+
+**Une autre heure le mercredi ?** Une relance a une seule heure cible : ajoutez une deuxième instance SmartHRT pour la même pièce, cochée seulement ce jour-là.
 
 **Vous préférez un calendrier**, avec un planning par pièce ? L'intégration Agenda peut remplacer cette carte : [Piloter SmartHRT avec Agenda](docs/agenda.fr.md).
 
@@ -138,7 +144,7 @@ Pour tout appareil sans régulation de température : il chauffe pendant une dur
 
 1. **Paramètres → Appareils et services → SmartHRT Card → Ajouter une relance à durée fixe** : nom, interrupteur, heure cible, durée.
 2. **Ajouter une carte → SmartHRT Card**, puis choisissez-la dans la liste.
-3. Facultatif : dans ⚙ de la carte orchestrateur, choisissez-la dans chaque mode, comme une pièce. Elle est éteinte en absence, et prête le jour du retour.
+3. Facultatif : dans ⚙ de la carte orchestrateur, cochez-la dans chaque type de journée, comme une pièce. Elle est éteinte en absence, et prête le jour du retour.
 
 <details>
 <summary>Si son interrupteur ne suit pas</summary>
@@ -199,7 +205,7 @@ toggles: [switch.cheminee]  # facultatif : vos propres interrupteurs
 ```
 
 * **Rien d'autre à déclarer** : le mode, la date de retour et Soirée sont des entités de l'intégration. Avec plusieurs orchestrateurs, l'éditeur visuel en propose la liste (le premier par défaut).
-* **Soirée** : seules les coupures encore à venir sont repoussées. Les heures normales reviennent à 05:00, ou dès que vous l'éteignez. Le bouton est grisé quand aucune de ses pièces n'est allumée (absence, par exemple).
+* **Soirée** : seules les coupures encore à venir sont repoussées. Les heures normales reviennent juste après la coupure repoussée, ou dès que vous l'éteignez. Après minuit, le mode du nouveau jour attend cette coupure : personne ne finit la soirée au froid. Une pièce dont l'heure cible arrive avant la coupure repoussée n'est pas concernée. Le bouton est grisé quand aucune de ses pièces n'est allumée (absence, par exemple).
 * **Jour suivant** : à sa coupure, chaque instance regarde si le jour de sa prochaine heure cible a besoin d'elle : le dimanche soir prépare le lundi.
 
 </details>
@@ -240,6 +246,9 @@ name: 🛁 Salle de bain
 * 🌡️ Une entité `climate` par instance SmartHRT, pour le tableau de bord par défaut : sa tuile ouvre la carte. Les autres entités SmartHRT sont masquées une fois (réaffichables).
 * 🌙 Une instance SmartHRT allumée après sa coupure, par n'importe quel moyen, prépare quand même sa relance ; une instance ajoutée est suivie sans redémarrage.
 * ⚠ « Radiateurs à choisir » ou « Automatisation de chauffage coupée » sur la carte et dans l'orchestrateur ; **+ Ajouter une relance** dans l'orchestrateur ; une instance créée après sa coupure prépare sa première nuit.
+* 🛑 **Arrêter la relance** depuis la carte : touchez 🔥, puis glissez pour confirmer. SmartHRT apprend de la chauffe déjà faite. Chauffe-eau : cette chauffe seulement.
+* 🗓️ Réglages de l'orchestrateur un jour à la fois, première semaine type déjà prête, mode en cours affiché d'abord, Soirée jusqu'à 6 h, et la carte SmartHRT à portée de doigt. La date de retour affiche le mode de ce jour-là.
+* 📥 La carte s'installe aussi sans SmartHRT, et dit quoi faire ensuite. ⚠ « SmartHRT à mettre à jour » si sa version est trop ancienne. [Questions fréquentes](docs/faq.fr.md).
 * 📈 Mode expert : graphique des relances, l'erreur de chaque nuit.
 * 🌍 Corrigé : la première carte d'une page pouvait garder quelques libellés en anglais.
 

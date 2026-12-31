@@ -37,7 +37,7 @@
 
 * **Slide to the mode of the day**: each mode switches its own rooms on, the others off.
 * **− / +**: how long it lasts. On that date, the typical week applies again by itself.
-* **Evening**: the rooms you chose stay warm until 23:59, tonight only.
+* **Evening**: the rooms you chose stay warm later, tonight only: until 23:59, or any hour up to 6 am for party people 🎉.
 
 ### The water heater: same card
 
@@ -73,14 +73,17 @@
 
 <img src="images/orchestrator-settings.png" alt="Settings of the orchestrator" width="560">
 
-* **Typical week**: one mode per day, and the rooms of each mode.
-* **Absences**: everything off until the return date, except what you keep.
-* **Evening** and **Recoveries**: the rooms of the evening button; add a recovery, or see which one has no heater yet.
+* **One day at a time**: touch a day to see what heats, and at what time. Touch a recovery: its SmartHRT card opens.
+* **✎**: the type of that day, and the recoveries to tick. A tick applies to every day of the same type.
+* **Absences**: everything off until the return date, except what you tick.
+* **Evening**: the rooms of the evening button.
 
 <!-- ha-marketplace:exclude-start -->
 ## 📥 Installation
 
-**One click**, from the Marketplace (formerly HACS) of Home Assistant:
+**SmartHRT first**, as it computes the recoveries: in the Marketplace, search for **SmartHRT** (repository [CorentinBarban/SmartHRT](https://github.com/CorentinBarban/SmartHRT)), version **2.3.0** or later. Not needed for a water heater alone.
+
+**Then the card, in one click**, from the Marketplace (formerly HACS) of Home Assistant:
 
 [![Open your Home Assistant instance and open a repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=ebozonne&repository=smartHRT-card2&category=integration)
 
@@ -102,12 +105,12 @@ Before Home Assistant 2026.11, in HACS: ⋮ → **Custom repositories**, type **
 
 <!-- ha-marketplace:exclude-end -->
 
-Did you use **SmartHRT Card 1** (the old card) or the original SmartHRT in YAML? See [Coming from an older version](docs/upgrade.md). Otherwise, just go on.
+Did you use **SmartHRT Card 1** (the old card) or the original SmartHRT in YAML? See [Coming from an older version](docs/upgrade.md). Otherwise, just go on. Stuck? See the [FAQ](docs/faq.md).
 
 ## 🔥 Set up a single recovery
 
 1. **SmartHRT**: **Settings → Devices & services → Add integration → SmartHRT**, one instance per room.
-2. **Card**: **Add card → SmartHRT Card** on your dashboard, then choose the instance in the list.
+2. **Card**, the easy way: **Settings → Dashboards → Add dashboard → SmartHRT** shows them all. Or **Add card → SmartHRT Card** on your dashboard, then choose the instance.
 3. **Heaters**: on the card, ⚙ then the **thermostat** button. Choose the heaters, then **Create the automation**. Until then, the card shows ⚠ *Heaters to choose*.
 4. Optional: **🎯 Target → ⏰ Alarm**, for the target hour to follow your alarm.
 
@@ -121,14 +124,17 @@ Click the picture to play the video in the browser. File in the repository: [vid
 
 ## 🗓️ Set up a typical week (beta)
 
-1. **Add card → SmartHRT Orchestrator Card**, then ⚙ (administrators) → **Create the modes**.
-2. **Rename the modes** and start each name with an emoji, e.g. `🏢 WORK`: the emoji stands for the mode in the typical week and on narrow cards. Without an emoji, it is the first letter.
-3. **Typical week**: tap each day to choose its mode, and choose the rooms of each mode. A mode without any switches them all off.
-4. **Absences**: never part of the typical week. Add others (holidays…) and touch *all off* to keep some rooms.
-5. **Evening** (optional, with its own switch): choose its rooms.
-6. **Create the automation**, or **Save** later on.
+1. **Add card → SmartHRT Orchestrator Card** (already in the SmartHRT dashboard), then ⚙ (administrators). `🏢 WORK` on weekdays, `🏠 HOME` at weekends and `✈️ AWAY` are ready to use, with the SmartHRT that are on now.
+2. **Touch a day, then ✎**: choose its type, and tick the recoveries of that type. Nothing ticked: everything is off.
+3. **One more type of day**, for instance Wednesday with the children: touch Wednesday, ✎, **+ New mode**, and write `👩‍👧‍👦 KIDS`. The emoji in front stands for the type in the week and on narrow cards. Without an emoji, it is the first letter.
+4. **Absences** and **Evening** (optional, with its own switch and stop hour): same list, same ✎.
+5. **Create the automation**. After that, ✓ saves your changes.
 
-The first mode and the first absence can be renamed, not removed. The mode in use cannot be removed either.
+**Not a usual day?** ⚙ opens on the mode in use, and its days are highlighted in the week until the return date. 📅 next to ✎ switches to the typical week.
+
+**Rename or remove**: while editing, touch the chosen type a second time. The first type and the first absence can be renamed, not removed. The mode in use cannot be removed either.
+
+**Another hour on Wednesday?** A recovery has a single target hour: add a second SmartHRT instance for the same room, ticked on that day only.
 
 **Prefer a calendar**, with one schedule per room? The Agenda integration can replace this card: [Drive SmartHRT with Agenda](docs/agenda.md).
 
@@ -138,7 +144,7 @@ For any device without temperature control: it heats for a fixed time, up to the
 
 1. **Settings → Devices & services → SmartHRT Card → Add a fixed-duration recovery**: name, switch, target hour, duration.
 2. **Add card → SmartHRT Card**, then choose it in the list.
-3. Optional: in ⚙ of the orchestrator card, choose it in each mode, like a room. It is off while you are away, and ready on the day you return.
+3. Optional: in ⚙ of the orchestrator card, tick it in each type of day, like a room. It is off while you are away, and ready on the day you return.
 
 <details>
 <summary>If its switch does not follow</summary>
@@ -199,7 +205,7 @@ toggles: [switch.fireplace]  # optional: your own switches
 ```
 
 * **Nothing else to declare**: the mode, the return date and the evening switch are entities of the integration. With several orchestrators, the visual editor lists them (the first one by default).
-* **Evening**: only stop hours still to come are postponed. Normal hours come back at 05:00, or as soon as you switch it off. The button is grey when none of its rooms is on (e.g. while away).
+* **Evening**: only stop hours still to come are postponed. Normal hours come back just after the postponed stop, or as soon as you switch it off. After midnight, the mode of the new day waits for this stop: nobody is left in the cold. A room whose target hour comes before the postponed stop is left alone. The button is grey when none of its rooms is on (e.g. while away).
 * **Coming day**: at its stop hour, each instance checks whether the day of its next target hour needs it: Sunday evening prepares Monday.
 
 </details>
@@ -240,6 +246,9 @@ name: 🛁 Bathroom
 * 🌡️ One `climate` entity per SmartHRT instance, for the default dashboard: its tile opens the card. The other SmartHRT entities are hidden once (they can be shown again).
 * 🌙 A SmartHRT instance switched on after its stop hour, by anything, still prepares its recovery; an added instance is followed without a restart.
 * ⚠ "Heaters to choose" or "Heating automation off" on the card and in the orchestrator; **+ Add a recovery** in the orchestrator; an instance created after its stop hour prepares its first night.
+* 🛑 **Stop the recovery** from the card: tap 🔥, then slide to confirm. SmartHRT learns from the heating already done. Water heater: this heating only.
+* 🗓️ Settings of the orchestrator one day at a time, first typical week ready to use, the mode in use shown first, evening up to 6 am, and the SmartHRT card one touch away. The return date shows the mode of that day.
+* 📥 The card can also be installed without SmartHRT, and says what to do next. ⚠ "SmartHRT to update" if its version is too old. [FAQ](docs/faq.md).
 * 📈 Expert mode: chart of the recoveries, the error of each night.
 * 🌍 Fixed: the first card of a page could keep a few labels in English.
 

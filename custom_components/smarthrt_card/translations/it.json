@@ -3,12 +3,15 @@
     "step": {
       "user": {
         "title": "SmartHRT Card",
-        "description": "Fornisce la scheda SmartHRT. Un collegamento sveglia (l'ora obiettivo segue la prossima sveglia di un telefono) si crea stanza per stanza dal pulsante ⏰ della scheda."
+        "description": "Fornisce le schede SmartHRT, le automazioni di riscaldamento e una plancia pronta all'uso. In questo passaggio non cambia nulla in casa."
       }
     },
     "abort": {
-      "already_configured": "SmartHRT Card è già configurato.",
-      "no_smarthrt": "Nessuna istanza SmartHRT trovata. Installare e configurare prima SmartHRT."
+      "already_configured": "SmartHRT Card è già configurato."
+    },
+    "create_entry": {
+      "default": "**Poi:** aprire [Plance]({dashboards}) → **Aggiungi plancia** → **SmartHRT**. Vi aspetta una scheda per ogni riscaldamento: ⚠ collega i suoi radiatori.",
+      "no_smarthrt": "**Poi:** [aggiungere SmartHRT]({add_smarthrt}), una volta per stanza, quindi aprire [Plance]({dashboards}) → **Aggiungi plancia** → **SmartHRT**.\n\nSmartHRT non si trova? Installarlo prima dal Marketplace: github.com/CorentinBarban/SmartHRT.\n\nSolo uno scaldabagno? [SmartHRT Card]({card}) → **Aggiungere un riscaldamento a durata fissa**."
     }
   },
   "config_subentries": {
@@ -121,11 +124,15 @@
         },
         "evening": {
           "name": "Serata",
-          "description": "Un’entità di ogni istanza SmartHRT il cui arresto è rinviato alle 23:59 dall’interruttore Serata."
+          "description": "Un’entità di ogni istanza SmartHRT il cui arresto è rinviato all’ora scelta per la serata dall’interruttore Serata."
         },
         "evening_enabled": {
           "name": "Serata attiva",
           "description": "Disattivata: il pulsante Serata è nascosto e senza effetto, le istanze scelte sono conservate."
+        },
+        "evening_stop": {
+          "name": "Ora di arresto della serata",
+          "description": "Arresto rinviato, fino al mattino dopo (23:59 per impostazione predefinita). Una serata in corso la segue."
         },
         "away": {
           "name": "Assenze",

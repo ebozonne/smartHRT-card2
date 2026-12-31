@@ -96,6 +96,14 @@ const SMARTHRT_EN_FALLBACK = {
   alert_heaters: 'Heaters to choose',
   alert_automation_off: 'Heating automation off',
   alert_open: 'Open the settings of the heating automation',
+  alert_update: 'SmartHRT to update',
+  alert_update_hint: 'SmartHRT entities not found: update SmartHRT, or enable its disabled entities',
+  dur_error: 'Mean error',
+  dur_now: 'wind only',
+  dur_new: 'wind and duration',
+  stop_recovery: 'Stop',
+  stop_recovery_slide: 'Slide to stop the recovery',
+  stop_recovery_title: 'Stop the recovery',
   title_automation: 'Heating automation',
   title_auto_disabled: 'Heating automation disabled: SmartHRT is on but nothing drives the heaters',
   title_auto_still_on: 'SmartHRT is off but its heating automation is still on: stops still apply. Switch SmartHRT on then off to align',
@@ -477,11 +485,20 @@ class SmartHRTCard extends HTMLElement {
     this.shadowRoot.addEventListener('smarthrt-close', () => { this._autoScreen = false; });
   }
 
+  /** SmartHRT is there without what the card needs: version too old (its number is not reliable:
+   *  several releases announce a wrong one), or entities disabled by the user. */
+  _outdated() {
+    const dev = !this._fixed() && this._hass.config?.state !== 'STARTING' && this._deviceId();
+    return !!dev && ['sensor_state', 'switch_enabled', 'time_stop', 'time_target', 'number_setpoint'].some((k) => !this._devIndex()?.[SMARTHRT_TK[k]]);
+  }
+
   /** SmartHRT computes, but nothing heats: said on the front face. */
   _updateAlert() {
-    const key = { no_automation: 'alert_heaters', no_heater: 'alert_heaters', automation_off: 'alert_automation_off' }[!this._fixed() && this._climate()?.attributes.heating];
+    const old = this._outdated();
+    const key = old ? 'alert_update' : { no_automation: 'alert_heaters', no_heater: 'alert_heaters', automation_off: 'alert_automation_off' }[!this._fixed() && this._climate()?.attributes.heating];
     this._el.alert.hidden = !key;
     if (key) this._el.alert.textContent = `⚠ ${this._tr(key)}`;
+    this._el.alert.title = this._tr(old ? 'alert_update_hint' : 'alert_open');
     this._el.alert.disabled = !this._hass.user?.is_admin;
   }
 
@@ -937,6 +954,15 @@ class SmartHRTCard extends HTMLElement {
         .time-block.dimmed .time-block-label,
         .time-block.dimmed .time-block-value { color: rgba(128,128,128,0.45); }
         .time-block.dimmed .emoji { filter: grayscale(1) brightness(0.8) opacity(0.4); }
+        .time-row { position: relative; }
+        .time-block.stoppable { cursor: pointer; opacity: 1; border-color: var(--error-color, #db4437); }
+        .time-block.stoppable .emoji { filter: none; }
+        .time-block.stoppable .time-block-label { color: var(--error-color, #db4437); }
+        .slide { position: absolute; inset: 0; z-index: 5; border-radius: 10px; overflow: hidden; display: flex; align-items: center; justify-content: center; padding: 0 12px 0 60px; background: var(--ha-card-background, var(--card-background-color, white)); border: 1px solid var(--error-color, #db4437); color: var(--primary-text-color); font-size: 0.85em; line-height: 1.2; text-align: center; user-select: none; -webkit-user-select: none; }
+        .slide[hidden] { display: none; }
+        .slide-fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: var(--error-color, #db4437); opacity: 0.25; pointer-events: none; }
+        .slide-knob { position: absolute; left: 4px; top: 4px; bottom: 4px; width: 48px; padding: 0; border: none; border-radius: 8px; background: var(--error-color, #db4437); color: var(--text-primary-color, white); font-size: 1.4em; cursor: grab; touch-action: none; }
+        .slide.back .slide-knob, .slide.back .slide-fill { transition: transform 0.2s, width 0.2s; }
         .time-block-label { font-size: 0.6em; font-weight: 600; color: var(--secondary-text-color); text-transform: uppercase; }
         .time-block-label .emoji { font-size: 1.9em; line-height: 1; display: block; margin-bottom: 2px; filter: grayscale(1) brightness(0.5); }
         .time-block-value { font-size: 1.2em; font-weight: 300; }
@@ -1003,13 +1029,18 @@ class SmartHRTCard extends HTMLElement {
             <div class="time-block-label"><span class="emoji">⏹</span>${SMARTHRT_KEYS.label_stop}</div>
             <div class="time-block-value" id="val-stop">—</div>
           </div>
-          <div class="time-block readonly">
-            <div class="time-block-label"><span class="emoji">🔥</span>${SMARTHRT_KEYS.label_relay}</div>
+          <div class="time-block readonly" id="block-relay">
+            <div class="time-block-label"><span class="emoji">🔥</span><span id="label-relay">${SMARTHRT_KEYS.label_relay}</span></div>
             <div class="time-block-value" id="val-relay">—</div>
           </div>
           <div class="time-block" id="block-target">
             <div class="time-block-label"><span class="emoji" id="target-emoji">🎯</span>${SMARTHRT_KEYS.label_target}</div>
             <div class="time-block-value" id="val-target">—</div>
+          </div>
+          <div class="slide" id="slide" hidden>
+            <div class="slide-fill" id="slide-fill"></div>
+            <span>${this._tr('stop_recovery_slide')}</span>
+            <button class="slide-knob" id="slide-knob" aria-label="${this._tr('stop_recovery_slide')}">»</button>
           </div>
         </div>
         <button class="alert" id="alert" title="${this._tr('alert_open')}" hidden></button>
@@ -1059,6 +1090,9 @@ class SmartHRTCard extends HTMLElement {
       switchEl:      this.shadowRoot.getElementById('switch-enabled'),
       blockStop:     this.shadowRoot.getElementById('block-stop'),
       blockTarget:   this.shadowRoot.getElementById('block-target'),
+      blockRelay:    this.shadowRoot.getElementById('block-relay'),
+      labelRelay:    this.shadowRoot.getElementById('label-relay'),
+      slide:         this.shadowRoot.getElementById('slide'),
       dialogOverlay: this.shadowRoot.getElementById('dialog-overlay'),
       dialogInput:   this.shadowRoot.getElementById('dialog-input'),
       dialogAlarm:   this.shadowRoot.getElementById('dialog-alarm'),
@@ -1123,6 +1157,42 @@ class SmartHRTCard extends HTMLElement {
     return { last, chart: `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${this._tr('title_perf')}">${g}</svg>` };
   }
 
+  /** Values by duration published by SmartHRT, or null: {coef, v: [[low/short, low/long], [high/short, high/long]], hours, points}. */
+  _byDuration(coef) {
+    const a = this._hass?.states[this._devIndex()?.[`sensor/${coef}_sensor`]]?.attributes;
+    return Array.isArray(a?.by_duration) ? { coef, v: a.by_duration, hours: a.by_duration_hours, points: a.by_duration_points || [] } : null;
+  }
+  /** Coefficient against the wind: one line per duration, each measure in the color of the nearest duration. */
+  _durationChart({ coef, v, hours, points }, W, H) {
+    const pad = { t: 8, r: 8, b: 16, l: 28 }, unit = coef === 'rcth' ? 'h' : '°C';
+    const uMax = Math.max(65, ...points.map((p) => p.u)) * 1.05, max = Math.max(...v.flat(), ...points.map((p) => p.v)) * 1.15;
+    const px = (u) => (pad.l + u / uMax * (W - pad.l - pad.r)).toFixed(1), py = (y) => (H - pad.b - y / max * (H - pad.t - pad.b)).toFixed(1);
+    const mag = 10 ** Math.floor(Math.log10(max / 4)), step = Math.ceil(max / 4 / mag) * mag;
+    let g = '';
+    for (let y = 0; y <= max; y += step) g += `<line x1="${pad.l}" y1="${py(y)}" x2="${W - pad.r}" y2="${py(y)}" class="${y ? 'ch-grid' : 'ch-axis'}"/><text x="${pad.l - 4}" y="${+py(y) + 3}" text-anchor="end" font-size="9" class="ch-text">${+y.toFixed(1)}</text>`;
+    for (let u = 0; u <= uMax; u += 10) g += `<text x="${px(u)}" y="${H - 2}" text-anchor="middle" font-size="9" class="ch-text">${u}</text>`;
+    const side = (h) => (h < (hours[0] + hours[1]) / 2 ? 'ch-short' : 'ch-long');
+    ['ch-long', 'ch-short'].forEach((c, i) => {
+      const [lw, hw] = v.map((row) => row[1 - i]);
+      g += `<polyline points="${[[0, lw], [10, lw], [60, hw], [uMax, hw]].map(([u, y]) => `${px(u)},${py(y)}`).join(' ')}" class="ch-dur ${c}"/>`;
+    });
+    const day = new Intl.DateTimeFormat(this._getHaLang(), { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    const signed = (e) => `${e > 0 ? '+' : ''}${e.toFixed(1)}°C`;
+    points.forEach((p, i) => {
+      g += `<circle cx="${px(p.u)}" cy="${py(p.v)}" r="${i === points.length - 1 ? 5 : 4}" class="ch-pt ${side(p.h)}" opacity="${(0.35 + 0.6 * (i + 1) / points.length).toFixed(2)}"><title>${day.format(new Date(p.t * 1000))} — ${p.h.toFixed(1)} h, ${p.u.toFixed(0)} km/h → ${p.v.toFixed(0)} ${unit}\n${this._tr('dur_now')} ${signed(p.now)}, ${this._tr('dur_new')} ${signed(p.dur)}</title></circle>`;
+    });
+    g += `<text x="${W - pad.r - 2}" y="${H - pad.b - 4}" text-anchor="end" font-size="9" font-weight="600" class="ch-title">Uwind (km/h)</text>`
+      + `<text x="${pad.l + 4}" y="${pad.t + 9}" font-size="9" font-weight="600" class="ch-title">${coef === 'rcth' ? 'RCth (h)' : 'RPth (°C)'}</text>`;
+    return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="display:block;max-width:100%">${g}</svg>`;
+  }
+  /** Values of the two lines, and mean error of both models on the same cycles. */
+  _durationLegend({ v, hours, points }) {
+    const row = (c, i) => `<span class="${c}"><i></i>${hours[i]} h</span><span>${v[0][i].toFixed(1)}</span><span>${v[1][i].toFixed(1)}</span>`;
+    const mean = (k) => (points.reduce((s, p) => s + Math.abs(p[k]), 0) / points.length).toFixed(2);
+    return `<div class="dur-row"><span></span><span class="h">U=10</span><span class="h">U=60</span>${row('ch-short', 0)}${row('ch-long', 1)}</div>`
+      + `<div class="rcth-legend">${points.length ? `${this._tr('dur_error')} (${points.length}) : ${this._tr('dur_now')} ${mean('now')}°C · ${this._tr('dur_new')} ${mean('dur')}°C` : this._tr('label_no_history')}</div>`;
+  }
+
   // ── Expert face render ───────────────────────────────────────────────
   _renderExpert() {
     // Chart colors follow the HA theme through CSS variables (classes .ch-* below),
@@ -1136,6 +1206,8 @@ class SmartHRTCard extends HTMLElement {
     const uwindNow = parseFloat(this._estate('sensor_uwind_avg'))
                   || parseFloat(this._estate('sensor_uwind')) || null;
     const rcthNow  = parseFloat(this._estate('sensor_rcth'))  || null;
+    // Model by wind and duration (trial version of SmartHRT): short and long, one color each
+    const grid = this._byDuration(this._expertView === 'rpth' ? 'rpth' : 'rcth');
 
     // Build SVG chart — width measured from actual card width
     const cardEl = this.shadowRoot.querySelector('ha-card') || this.shadowRoot.querySelector('.exp-inner');
@@ -1219,7 +1291,7 @@ class SmartHRTCard extends HTMLElement {
         ? `<text x="${W/2}" y="${(H/2+10).toFixed(1)}" text-anchor="middle" font-size="10" class="ch-text">${this._tr('label_no_history')}</text>`
         : '');
 
-    const chart = `
+    const chart = grid ? this._durationChart(grid, W, H) : `
       <svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="display:block; overflow:visible; max-width:100%;">
         ${gridLines}
         <line x1="${pad.l}" y1="${pad.t}" x2="${pad.l}" y2="${H-pad.b}" class="ch-axis"/>
@@ -1297,6 +1369,13 @@ class SmartHRTCard extends HTMLElement {
         .ch-dot.sel { stroke: var(--primary-text-color); stroke-width: 1.5; }
         .ch-hit   { fill: transparent; cursor: pointer; }
         .ch-dot.last { stroke: var(--card-background-color, var(--ha-card-background, transparent)); stroke-width: 1; }
+        .ch-short { --c: #eb6834; } .ch-long { --c: var(--primary-color); }
+        .ch-dur { fill: none; stroke: var(--c); stroke-width: 2; }
+        .ch-pt { fill: var(--c); stroke: var(--card-background-color, var(--ha-card-background, transparent)); stroke-width: 1; }
+        .dur-row { display: grid; grid-template-columns: auto auto auto; gap: 0 14px; justify-content: center; font-size: 0.7em; color: var(--primary-text-color); margin-top: 4px; }
+        .dur-row span:not(:nth-child(3n+1)) { text-align: right; }
+        .dur-row i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--c); margin-right: 5px; }
+        .dur-row .h { color: var(--secondary-text-color); }
         .ch-model { fill: none; stroke: var(--primary-color); stroke-width: 2; opacity: 0.95; }
         .rcth-legend { text-align: center; font-size: 0.62em; color: var(--secondary-text-color); opacity: 0.8; margin-top: 2px; }
       </style>
@@ -1304,7 +1383,7 @@ class SmartHRTCard extends HTMLElement {
         <div class="exp-header">
           <span class="exp-title">${this._displayName()}</span>
           <div class="exp-tabs">
-            <button data-view="perf" class="${perf ? 'on' : ''}" aria-pressed="${!!perf}" title="${this._tr('title_perf')}">${this._tr('tab_perf')}</button><button data-view="rcth" class="${perf ? '' : 'on'}" aria-pressed="${!perf}">RCth</button>
+            <button data-view="perf" class="${perf ? 'on' : ''}" aria-pressed="${!!perf}" title="${this._tr('title_perf')}">${this._tr('tab_perf')}</button><button data-view="rcth" class="${this._expertView === 'rcth' ? 'on' : ''}" aria-pressed="${this._expertView === 'rcth'}">RCth</button>${this._byDuration('rpth') ? `<button data-view="rpth" class="${this._expertView === 'rpth' ? 'on' : ''}" aria-pressed="${this._expertView === 'rpth'}">RPth</button>` : ''}
           </div>
           <div class="exp-meta">
             ${this._autoButtonVisible() ? (autoOff
@@ -1327,12 +1406,12 @@ class SmartHRTCard extends HTMLElement {
           <span class="relax-val${relaxDisabled ? ' dimmed' : ''}" id="relax-val">${isNaN(relaxVal) ? '—' : relaxVal.toFixed(2)}</span>
         </div>
         <div class="chart-wrap">${chart}</div>
-        <div class="rcth-values">
+        ${grid ? this._durationLegend(grid) : `<div class="rcth-values">
           <div class="rcth-val"><strong>${rcthLW.toFixed(2)}</strong>U=10</div>
           <div class="rcth-val"><strong>${rcthHW.toFixed(2)}</strong>U=60</div>
           ${rcthNow !== null ? `<div class="rcth-val"><strong>${rcthNow.toFixed(2)}</strong>○ ${this._tr('label_current')}</div>` : ''}
         </div>
-        <div class="rcth-legend">● ${this._tr('label_measured')} · ○ ${this._tr('label_model')} · ┄ U=10→60${nPts > 0 ? ` · <span title="${this._config.history_days}d">${nPts} pt</span>` : ''}</div>`}
+        <div class="rcth-legend">● ${this._tr('label_measured')} · ○ ${this._tr('label_model')} · ┄ U=10→60${nPts > 0 ? ` · <span title="${this._config.history_days}d">${nPts} pt</span>` : ''}</div>`}`}
       </div></ha-card>`;
 
     this.shadowRoot.getElementById('btn-expert').addEventListener('click', () => this._toggleExpert());
@@ -1406,6 +1485,7 @@ class SmartHRTCard extends HTMLElement {
       this._openDialog(SMARTHRT_KEYS.dialog_stop, 'time_stop', this._el.valStop.textContent));
     r.getElementById('block-target').addEventListener('click', () =>
       this._openDialog(SMARTHRT_KEYS.dialog_target, 'time_target', this._el.valTarget.textContent));
+    this._bindSlide();
     // Typed by the user since the dialog opened: only then OK writes the hour.
     for (const ev of ['input', 'change'])
       this._el.dialogInput.addEventListener(ev, () => { this._dialogDirty = true; });
@@ -1442,7 +1522,7 @@ class SmartHRTCard extends HTMLElement {
     r.getElementById('dialog-cancel').addEventListener('click', () => this._closeDialog());
     r.getElementById('dialog-ok').addEventListener('click',     () => this._confirmDialog());
     r.getElementById('btn-expert').addEventListener('click',    () => this._toggleExpert());
-    this._el.alert.addEventListener('click', () => this._openAutoScreen(this._deviceId()));
+    this._el.alert.addEventListener('click', () => (this._outdated() ? smarthrtNavigate(`/config/devices/device/${this._deviceId()}`) : this._openAutoScreen(this._deviceId())));
     // SmartHRT on/off: the integration enables / disables the room heating automation
     // with it (room_link.py), whatever switches it (card, scripts, voice).
     this._el.switchEl.addEventListener('change', async (e) => {
@@ -1462,6 +1542,44 @@ class SmartHRTCard extends HTMLElement {
     window.addEventListener('touchmove', this._onTouchMove, { passive: true });
     window.addEventListener('mouseup',   this._onMouseUp);
     window.addEventListener('touchend',  this._onTouchEnd);
+  }
+
+  // ── Stop the recovery in progress: tap on 🔥, then slide to confirm ──
+  /** A recovery is heating, and the integration knows how to stop it. */
+  _recoveryStoppable() {
+    const fixed = this._fixed();
+    return (fixed ? this._hass.states[fixed.smart]?.attributes.heating === true : ['recovery', 'heating_process'].includes(this._estate('sensor_state')))
+      && this._estate('switch_enabled') !== 'off' && !!this._hass?.services?.smarthrt_card?.heating_now;
+  }
+  _closeSlide() { clearTimeout(this._slideTimer); if (this._el?.slide) this._el.slide.hidden = true; }
+  _bindSlide() {
+    const slide = this._el.slide, knob = this.shadowRoot.getElementById('slide-knob'), fill = this.shadowRoot.getElementById('slide-fill');
+    let x0 = null, x = 0;
+    const room = () => slide.clientWidth - knob.offsetWidth - 8;
+    const move = (v) => { x = Math.max(0, Math.min(room(), v)); knob.style.transform = `translateX(${x}px)`; fill.style.width = `${x ? x + knob.offsetWidth + 8 : 0}px`; };
+    const wait = () => { clearTimeout(this._slideTimer); this._slideTimer = setTimeout(() => this._closeSlide(), 6000); }; // not used: back to the hours
+    const release = () => {
+      x0 = null;
+      if (x >= room() * 0.95) { this._closeSlide(); this._stopRecovery(); return; }
+      slide.classList.add('back'); move(0); wait();
+    };
+    this._el.blockRelay.addEventListener('click', () => {
+      if (!this._recoveryStoppable()) return;
+      slide.hidden = false; slide.classList.remove('back'); move(0); wait(); knob.focus({ preventScroll: true });
+    });
+    knob.addEventListener('pointerdown', (e) => { x0 = e.clientX; slide.classList.remove('back'); clearTimeout(this._slideTimer); knob.setPointerCapture?.(e.pointerId); });
+    knob.addEventListener('pointermove', (e) => { if (x0 !== null) move(e.clientX - x0); });
+    knob.addEventListener('pointerup', () => { if (x0 !== null) release(); });
+    knob.addEventListener('pointercancel', () => { if (x0 !== null) { x = 0; release(); } });
+    knob.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') { this._closeSlide(); return; }
+      if (e.key !== 'ArrowRight') return;
+      e.preventDefault(); slide.classList.remove('back'); move(x + room() / 5); wait();
+      if (x >= room() * 0.95) release();
+    });
+  }
+  _stopRecovery() {
+    if (this._recoveryStoppable()) this._hass.callService('smarthrt_card', 'heating_now', { target_entity: this._eid('sensor_state'), action: 'stop_recovery' });
   }
 
   _toggleLock() {
@@ -1670,6 +1788,13 @@ class SmartHRTCard extends HTMLElement {
     this._el.valRelay.textContent = (relay && relay !== 'unknown' && relay !== 'unavailable')
       ? this._datetimeToLocalHHMM(relay) : '—';
 
+    const stoppable = this._recoveryStoppable();
+    this._el.blockRelay.classList.toggle('stoppable', stoppable);
+    this._el.blockRelay.classList.toggle('readonly', !stoppable);
+    this._el.blockRelay.title = stoppable ? this._tr('stop_recovery_title') : '';
+    this._el.labelRelay.textContent = stoppable ? this._tr('stop_recovery') : SMARTHRT_KEYS.label_relay;
+    if (!stoppable) this._closeSlide();
+
     // Next event countdown, from SmartHRT timestamp sensors: during the day the next
     // event is the heating stop, at night the recovery start. (SmartHRT's own
     // time_to_recovery stays at 0 all day: the next recovery is only computed at stop.)
@@ -1827,10 +1952,13 @@ class SmartHRTCard extends HTMLElement {
 
   static getConfigElement() { return document.createElement('smarthrt-card-editor'); }
 
-  /** Card picker default: the first SmartHRT device found. */
+  /** Card picker default: the first SmartHRT device found, else the first fixed-duration recovery. */
   static getStubConfig(hass) {
     const e = Object.values(hass?.entities || {}).find((x) => x.platform === 'smarthrt' && x.device_id);
-    if (!e) return { prefix: '' };
+    if (!e) {
+      const fixed = Object.values(hass?.entities || {}).find((x) => x.platform === 'smarthrt_card' && x.translation_key === 'fixed_smart' && x.device_id);
+      return fixed ? { device_id: fixed.device_id } : { prefix: '' };
+    }
     const p = smarthrtDevicePrefix(hass, e.device_id);
     return p ? { prefix: p } : { device_id: e.device_id };
   }

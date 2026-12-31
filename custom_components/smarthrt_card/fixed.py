@@ -6,7 +6,8 @@ the orchestrator like the smart heating switch of a SmartHRT instance.
 
 - Switch on during the heating period: heats at once. Switch off: heating stops.
 - Heater switched off meanwhile (radio, plug, by hand): switched on again, RETRY_DELAYS.
-  To stop the heating, switch the recovery off, not the heater.
+  To stop this heating only, slide "Stop" on the card (the next one takes place as usual);
+  to stop them all, switch the recovery off. Not the heater.
 - At the target hour the heater is always switched off, even if the recovery is off: a
   heater switched on by hand does not stay on for days.
 """
@@ -36,6 +37,7 @@ from .const import (
     CONF_ENABLED,
     CONF_HEATER,
     CONF_HEATING,
+    CONF_SKIP,
     CONF_TARGET_HOUR,
     DOMAIN,
     EVENT_NIGHT,
@@ -58,6 +60,8 @@ class FixedRecovery:
         self.enabled: bool = data.get(CONF_ENABLED, True)
         # The heater was switched on here (or has to be stopped): kept across a restart
         self.heating: bool = data.get(CONF_HEATING, False)
+        # Heating stopped by the user: its target hour, kept across a restart
+        self.skip: datetime | None = dt_util.parse_datetime(data.get(CONF_SKIP) or "")
         self.attempts = 0  # commands sent since the last time the heater was asked to change
         self.fault = False  # the heater does not follow
         self.switch_id: str | None = None  # set by the switch entity
@@ -94,6 +98,7 @@ class FixedRecovery:
         self._persist({
             CONF_HEATER: self.heater, CONF_TARGET_HOUR: self.target.isoformat(), CONF_DURATION: self.minutes,
             CONF_ENABLED: self.enabled, CONF_HEATING: self.heating,
+            CONF_SKIP: self.skip.isoformat() if self.skip else None,
         })
         self._notify()
 
@@ -105,14 +110,16 @@ class FixedRecovery:
     # ── Changes ──
     @property
     def active(self) -> bool:
-        """Now in the heating period, recovery on."""
-        return self.enabled and self.start <= dt_util.now() < self.end
+        """Now in the heating period, recovery on and not stopped by the user."""
+        return self.enabled and self.start <= dt_util.now() < self.end and self.skip != self.end
 
     async def async_set(
         self, *, enabled: bool | None = None, target: time | None = None, minutes: int | None = None
     ) -> None:
         was = self.active
         if enabled is not None:
+            if enabled and not self.enabled:
+                self.skip = None  # switched off then on: heats again
             self.enabled = enabled
         if target is not None:
             self.target = target.replace(microsecond=0)
@@ -128,6 +135,13 @@ class FixedRecovery:
         recovery has to be switched off instead."""
         if not self.active and self._state() == STATE_ON:
             self.heating = True
+            await self._async_apply()
+
+    async def async_stop_recovery(self) -> None:
+        """Stop the heating running now; the next one takes place as usual."""
+        if self.active:
+            self.skip = self.end
+            self._save()
             await self._async_apply()
 
     def next_day(self) -> str:

@@ -40,6 +40,7 @@ from homeassistant.core import (
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv, entity_registry as er
 from homeassistant.helpers import device_registry as dr
+from homeassistant.util import dt as dt_util
 
 from .const import (
     ATTR_ACTION,
@@ -47,6 +48,7 @@ from .const import (
     ATTR_AWAY,
     ATTR_EVENING,
     ATTR_EVENING_ENABLED,
+    ATTR_EVENING_STOP,
     ATTR_MODE,
     ATTR_MODES,
     ATTR_RETURN_DATE,
@@ -120,6 +122,7 @@ SET_MODES_SCHEMA = vol.Schema({
     vol.Optional(ATTR_RETURN_DATE): cv.date,
     vol.Optional(ATTR_EVENING): cv.entity_ids,
     vol.Optional(ATTR_EVENING_ENABLED): cv.boolean,
+    vol.Optional(ATTR_EVENING_STOP): cv.time,
     vol.Optional(ATTR_AWAY): vol.All(cv.ensure_list, [cv.string]),
 })
 
@@ -354,7 +357,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartHRTCardConfigEntry)
     async def cycle_days(call: ServiceCall) -> ServiceResponse:
         """Day each instance is working for: next target day at night, else today."""
         links = hass.data[f"{DOMAIN}_room_links"]
-        return {"days": {
+        house: House | None = hass.data.get(DATA_HOUSE)
+        # held: evening going on after midnight, the mode of the new day is not applied yet
+        return {"held": bool(house and house.back and house.back <= dt_util.now().date() and house.in_evening), "days": {
             target: day for target in call.data[ATTR_TARGET_ENTITY] if (day := links.day_of(target))
         }}
 
@@ -371,15 +376,19 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartHRTCardConfigEntry)
             evening = [links.entry_of(target) for target in call.data[ATTR_EVENING]]
             if None in evening:
                 raise ServiceValidationError("evening: SmartHRT entities only")
+        until = call.data.get(ATTR_EVENING_STOP)
         if house:
             enabled = call.data.get(ATTR_EVENING_ENABLED)
-            if enabled is False and house.evening_hours:
-                await house.async_evening_off()
             house.update_modes(modes, mode, evening, enabled, call.data.get(ATTR_AWAY))
+            if enabled is False and house.evening_hours:
+                await house.async_evening_off()  # last: it may change the mode, after midnight
+            if until:
+                await house.async_set_evening_stop(until.strftime("%H:%M:00"))
             return
         back = call.data.get(ATTR_RETURN_DATE)
         data = {"modes": modes, "mode": mode, "return_date": back.isoformat() if back else None, "auto": back is None, "evening": evening or [],
-                "evening_enabled": call.data.get(ATTR_EVENING_ENABLED, True), "away": call.data.get(ATTR_AWAY)}
+                "evening_enabled": call.data.get(ATTR_EVENING_ENABLED, True),
+                "evening_stop": until.strftime("%H:%M:00") if until else None, "away": call.data.get(ATTR_AWAY)}
         hass.config_entries.async_update_entry(entry, options={**entry.options, OPT_HOUSE: data})
         await hass.config_entries.async_reload(entry.entry_id)
 
