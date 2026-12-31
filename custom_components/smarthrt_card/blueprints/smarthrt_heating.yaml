@@ -244,12 +244,24 @@ variables:
   heating_allowed: >-
     {{ is_state(smart_switch, 'on') and not window_open
        and (main_switch in ['', none] or is_state(main_switch, main_switch_state)) }}
+  # Now between the target hour and the stop hour, on the clock (across midnight). A preheat
+  # longer than that period must not heat during the night: the target hour takes over.
+  in_day: >-
+    {% set target = states(target_sensor) | as_datetime(none) %}
+    {% set stop = states(stop_sensor) | as_datetime(none) %}
+    {% if target is none or stop is none %}
+      {{ true }}
+    {% else %}
+      {% set t = (target | as_local).hour * 60 + (target | as_local).minute %}
+      {% set s = (stop | as_local).hour * 60 + (stop | as_local).minute %}
+      {{ (now().hour * 60 + now().minute - t) % 1440 < (s - t) % 1440 }}
+    {% endif %}
   command: >-
     {{ trigger.event.data.action if trigger.id == 'command' else '' }}
   heat: >-
     {{ heating_allowed and (
          trigger.id in ['recovery', 'target'] or command == 'heat' or window_resume
-         or (trigger.id == 'preheat' and preheat and is_state(adaptive_switch, 'on'))) }}
+         or (trigger.id == 'preheat' and in_day and preheat and is_state(adaptive_switch, 'on'))) }}
   boost: "{{ trigger.id == 'recovery' or (window_resume and is_state(state_sensor, 'heating_process')) }}"
   # The night decay (RCth) or the recovery (RPth) is measured with a window open.
   pause_learning: >-
@@ -291,13 +303,29 @@ actions:
                         - action: climate.set_preset_mode
                           target: {entity_id: "{{ repeat.item }}"}
                           data: {preset_mode: "{{ preset }}"}
+      # The card shows it during the day (SmartHRT stays in heating_on)
+      - action: smarthrt_card.report_heating
+        continue_on_error: true
+        data: {target_entity: "{{ smart_switch }}", heating: true}
   # Stops always apply (even with SmartHRT off): disable this automation to stop it.
   - if: "{{ trigger.id in ['stop_night', 'window_open'] or command == 'stop' or (trigger.id == 'target' and stop_after_target) }}"
     then:
+      - variables:
+          stop_hour: "{{ states(stop_sensor) }}"
       - if: "{{ trigger.id == 'target' }}"
         then:
           - delay:
               minutes: "{{ stop_after_target_minutes | int(5) }}"
+      # Hours too close for both durations: the preheat already started goes on, and a stop
+      # hour passed meanwhile did its work (a new recovery may even be running).
+      - condition: template
+        value_template: >-
+          {% set next = states(stop_sensor) | as_datetime(none) %}
+          {% set first = stop_hour | as_datetime(none) %}
+          {% set preheating = heating_allowed and preheat and is_state(adaptive_switch, 'on') and next is not none
+               and next - timedelta(minutes=preheat_minutes | int(30)) <= now() < next %}
+          {% set night = first is not none and now() >= first and not is_state(state_sensor, 'heating_on') %}
+          {{ trigger.id != 'target' or not (preheating or night) }}
       - repeat:
           for_each: "{{ heaters }}"
           sequence:
@@ -318,3 +346,6 @@ actions:
                     - action: climate.set_hvac_mode
                       target: {entity_id: "{{ repeat.item }}"}
                       data: {hvac_mode: "off"}
+      - action: smarthrt_card.report_heating
+        continue_on_error: true
+        data: {target_entity: "{{ smart_switch }}", heating: false}

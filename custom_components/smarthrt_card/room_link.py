@@ -25,6 +25,9 @@ Contract (see docs/heating-automation.md):
 - `pause_learning` switches the adaptive mode off for the current cycle only (e.g. window
   left open at night): it comes back on when SmartHRT enters `heating_on`, once the
   skewed RCth / RPth of that cycle are computed. Nothing is done if it was already off.
+- `report_heating` is how the room automation says that it has just heated or stopped. During
+  the day SmartHRT stays in `heating_on`, heaters on or off: the card and the climate entity
+  then show this instead. SmartHRT itself is told nothing.
 """
 
 from __future__ import annotations
@@ -102,12 +105,16 @@ class RoomLinks:
         persist: Callable[[dict[str, str]], None],
         paused: list[str],
         persist_paused: Callable[[list[str]], None],
+        reported: dict[str, bool],
+        persist_reported: Callable[[dict[str, bool]], None],
     ) -> None:
         self.hass = hass
         self.explicit = dict(explicit)  # SmartHRT entry_id -> automation entity_id (card option)
         self._persist = persist
         self.paused = set(paused)  # SmartHRT entry_ids whose adaptive mode we switched off
         self._persist_paused = persist_paused
+        self._reported = dict(reported)  # SmartHRT entry_id -> heating or not, said by its automation
+        self._persist_reported = persist_reported
         self._nights: dict[str, datetime] = {}  # last night cycle started here
         self._known: set[str] = set()  # SmartHRT instances already followed
         self._started = False
@@ -165,6 +172,10 @@ class RoomLinks:
         if self.hass.states.is_state(auto, STATE_OFF) and switch and self.hass.states.is_state(switch, STATE_ON):
             return "automation_off"
         return "ok"
+
+    def heating_reported(self, smarthrt_entry_id: str) -> bool | None:
+        """What the room automation did last; None: it never said, or there is none."""
+        return self._reported.get(smarthrt_entry_id) if self.automation(smarthrt_entry_id) else None
 
     def time_of(self, smarthrt_entry_id: str, suffix: str) -> str | None:
         eid = er.async_get(self.hass).async_get_entity_id(
@@ -446,6 +457,20 @@ class RoomLinks:
         else:
             self.explicit[sid] = automation
         self._persist(self.explicit)
+        if self._reported.pop(sid, None) is not None:  # said by the previous automation
+            self._persist_reported(self._reported)
+        self._changed()
+
+    @callback
+    def async_report(self, target_entity: str, heating: bool) -> None:
+        """The room automation has just switched its heaters on or off."""
+        sid = self.entry_of(target_entity)
+        if sid is None:
+            raise ValueError(f"{target_entity} is not a SmartHRT entity")
+        if self._reported.get(sid) is heating:
+            return
+        self._reported[sid] = heating
+        self._persist_reported(self._reported)
         self._changed()
 
     async def _async_start_night(self, sid: str, target_entity: str) -> None:

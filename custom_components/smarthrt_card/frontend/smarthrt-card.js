@@ -124,7 +124,8 @@ const SMARTHRT_EN_FALLBACK = {
   editor_auto_boost_preset: 'Thermostat preset: recovery (boost)',
   editor_auto_preheat: 'Learning preheat before the stop hour (recommended)',
   editor_auto_preheat_minutes: 'Preheat duration',
-  editor_auto_preheat_warn: '⚠ Preheat ({n} min) is longer than the heated period from the target hour to the stop hour ({w} min): it starts before the target hour and may heat during the night learning (RCth). Shorten it or turn it off.',
+  editor_auto_bar_hint: 'Drag the two marks. If the hours change later (alarm, evening), the durations are kept and never overlap.',
+  editor_auto_fitted: '⚠ The saved durations exceeded the heated period ({w} min). They are shortened here: update the automation to save them.',
   editor_auto_stop_after_target: 'Stop after the target hour',
   editor_auto_stop_after_target_minutes: 'Delay after the target hour',
   editor_auto_main_switch: 'Main heating switch (optional, e.g. season)',
@@ -180,6 +181,7 @@ const SMARTHRT_EN_FALLBACK = {
   perf_none: 'No complete recovery in the history',
   // Fixed-duration recovery (water heater...)
   fixed_waiting: 'Waiting',
+  mode_disabled: 'Off',
   fixed_fault: 'No answer',
   fixed_retries: 'Switched on again after a drop',
   fixed_duration: 'Heating duration',
@@ -530,7 +532,7 @@ class SmartHRTCard extends HTMLElement {
   /** What differs from a room: no temperature, drops of the heater instead. */
   _updateFixed(fixed, hours, isOn) {
     const a = this._hass.states[fixed.smart]?.attributes || {};
-    const label = a.heating ? this._modeInfo('heating_on').label : this._tr('fixed_waiting');
+    const label = !isOn ? this._tr('mode_disabled') : a.heating ? this._modeInfo('heating_on').label : this._tr('fixed_waiting');
     const color = isOn ? (a.heating ? SMARTHRT_FIXED_COLOR : 'var(--secondary-text-color)') : 'rgba(128,128,128,0.45)';
     this._el.modeIcon.textContent = a.heating ? '●' : '○';
     this._el.modeLabel.textContent = label;
@@ -772,6 +774,13 @@ class SmartHRTCard extends HTMLElement {
               || SMARTHRT_MODE_VALUES_BASE[key]
               || { label: mode||'—', color: '#78909c', icon: '○' };
     return { ...info, glow: this._hexToRgba(info.color, 0.3) };
+  }
+  /** State shown: the one of SmartHRT, except when it is switched off, or in its daytime state
+   *  (heating_on) once the room automation said that it stopped the heaters. */
+  _shownMode(isOn) {
+    const state = this._estate('sensor_state');
+    const label = !isOn ? 'mode_disabled' : state === 'heating_on' && this._climate()?.attributes.heating_reported === false ? 'fixed_waiting' : null;
+    return label ? { label: this._tr(label), color: 'var(--secondary-text-color)', icon: '○' } : this._modeInfo(state);
   }
   _polarToXY(cx, cy, r, deg) {
     const rad = (deg-90) * Math.PI / 180;
@@ -1763,7 +1772,7 @@ class SmartHRTCard extends HTMLElement {
     const isOn = (switchState !== 'off');
     this._el.switchEl.checked = isOn;
 
-    const mode = this._modeInfo(this._estate('sensor_state'));
+    const mode = this._shownMode(isOn);
     this._el.modeIcon.textContent  = mode.icon;
     this._el.modeLabel.textContent = mode.label;
 
@@ -2023,6 +2032,9 @@ const SMARTHRT_AUTO_DEFAULTS = { preheat: true, preheat_minutes: 30, stop_after_
   heat_option: 'comfort', boost_option: 'comfort', off_option: 'frost_protection', normal_preset: '', boost_preset: '',
   main_switch_state: 'on', window_delay: 5 };
 
+/** Minutes heated after the target hour and before the stop hour (only when both matter). */
+const smarthrtDurations = (d) => (d.preheat && d.stop_after_target ? Number(d.preheat_minutes) || 0 : 0) + (d.stop_after_target ? Number(d.stop_after_target_minutes) || 0 : 0);
+
 class SmartHRTAutoPanel extends HTMLElement {
   set hass(hass) { this._hass = hass; this._language(); this._render(); }
   set deviceId(dev) { if (dev !== this._dev) { this._dev = dev; this._loadedId = null; this._scanned = null; this._scanId = null; } this._render(); }
@@ -2154,12 +2166,24 @@ class SmartHRTAutoPanel extends HTMLElement {
       ] });
     }
     schema.push(
-      { name: 'preheat', selector: { boolean: {} } },
-      ...(d.preheat ? [{ name: 'preheat_minutes', selector: num(5, 180, 5) }] : []),
-      { name: 'stop_after_target', selector: { boolean: {} } },
-      ...(d.stop_after_target ? [{ name: 'stop_after_target_minutes', selector: num(0, 240, 1) }] : []),
-      { name: 'main_switch', selector: { entity: {} } },
+      // Hours not known (yet): plain numbers instead of the time bar
+      ...(this._window() ? [] : [
+        { name: 'preheat', selector: { boolean: {} } },
+        ...(d.preheat ? [{ name: 'preheat_minutes', selector: num(5, 180, 5) }] : []),
+        { name: 'stop_after_target', selector: { boolean: {} } },
+        ...(d.stop_after_target ? [{ name: 'stop_after_target_minutes', selector: num(0, 240, 1) }] : []),
+      ]),
     );
+    return schema;
+  }
+
+  /** Below the time bar: main switch and windows. */
+  _schemaMore() {
+    const d = this._data;
+    const num = (min, max, step) => ({ number: { min, max, step, mode: 'box', unit_of_measurement: 'min' } });
+    const list = (eid, attr) => (this._hass.states[eid]?.attributes?.[attr] || []).map((o) => ({ value: o, label: o }));
+    const pick = (o) => (o.length ? { select: { options: o, mode: 'dropdown', custom_value: true } } : { text: {} });
+    const schema = [{ name: 'main_switch', selector: { entity: {} } }];
     if (d.main_switch) {
       const o = /^(input_)?select\./.test(d.main_switch) ? list(d.main_switch, 'options') : [];
       schema.push({ name: 'main_switch_state', selector: pick(o) });
@@ -2173,9 +2197,10 @@ class SmartHRTAutoPanel extends HTMLElement {
     if (!this._data) this._initData();
     this._head = document.createElement('div');
     this._form = document.createElement('ha-form');
-    this._form.computeLabel = (s) => smarthrtT(`editor_auto_${s.name}`);
-    this._form.computeHelper = (s) => SMARTHRT_KEYS[`help_auto_${s.name}`] ?? SMARTHRT_EN_FALLBACK[`help_auto_${s.name}`];
-    this._form.addEventListener('value-changed', (ev) => {
+    this._form2 = document.createElement('ha-form');
+    this._bar = document.createElement('div');
+    this._bindBar();
+    const changed = (ev) => {
       ev.stopPropagation();
       const before = `${this._data.mode}|${this._data.automation_entity || ''}`;
       this._data = { ...this._data, ...ev.detail.value };
@@ -2189,7 +2214,12 @@ class SmartHRTAutoPanel extends HTMLElement {
         this.dispatchEvent(new CustomEvent('smarthrt-automation-changed', { detail: { value, mode: this._data.mode }, bubbles: true, composed: true }));
       }
       this._render(true);
-    });
+    };
+    for (const form of [this._form, this._form2]) {
+      form.computeLabel = (s) => smarthrtT(`editor_auto_${s.name}`);
+      form.computeHelper = (s) => SMARTHRT_KEYS[`help_auto_${s.name}`] ?? SMARTHRT_EN_FALLBACK[`help_auto_${s.name}`];
+      form.addEventListener('value-changed', changed);
+    }
     this._open = document.createElement('button');
     this._open.style.cssText = 'margin:12px 0 0 12px;border:none;background:transparent;color:var(--primary-color);padding:5px 0;cursor:pointer;text-decoration:underline;font-size:0.9em;';
     this._open.addEventListener('click', () => {
@@ -2204,7 +2234,7 @@ class SmartHRTAutoPanel extends HTMLElement {
     this._msg.style.cssText = 'margin-top:8px;font-size:0.9em;color:var(--secondary-text-color);';
     this._warn = document.createElement('div');
     this._warn.style.cssText = 'margin-top:8px;font-size:0.9em;color:var(--warning-color, #ff9800);';
-    this.append(this._head, this._form, this._warn, this._btn, this._open, this._msg);
+    this.append(this._head, this._form, this._bar, this._warn, this._form2, this._btn, this._open, this._msg);
   }
 
   _render(force = false) {
@@ -2223,7 +2253,8 @@ class SmartHRTAutoPanel extends HTMLElement {
     if (!admin) note = smarthrtT('editor_auto_admin');
     else if (d.mode === 'smarthrt' && !ents) note = smarthrtT('editor_auto_missing');
     else if (d.mode === 'smarthrt' && existing) note = smarthrtT('editor_auto_exists_edit');
-    const sig = `${this._dev}|${existing?.entity_id}|${admin}|${!!ents}|${d.mode}|${this._editable}`;
+    const win = showForm ? this._window() : null;
+    const sig = `${this._dev}|${existing?.entity_id}|${admin}|${!!ents}|${d.mode}|${this._editable}|${!!win}`;
     if (force || this._sig !== sig) {
       this._sig = sig;
       this._head.innerHTML = `<div style="font-size:0.9em;color:var(--secondary-text-color);margin-bottom:8px;">${note}</div>`;
@@ -2233,33 +2264,161 @@ class SmartHRTAutoPanel extends HTMLElement {
       this._btn.style.display = showForm ? '' : 'none';
       this._form.style.display = admin ? '' : 'none';
       this._form.schema = this._schema(showForm);
+      this._form2.style.display = showForm ? '' : 'none';
+      if (showForm) this._form2.schema = this._schemaMore();
     }
     if (admin) {
       this._form.hass = this._hass;
       this._form.data = d;
+      this._form2.hass = this._hass;
+      this._form2.data = d;
     }
-    const w = showForm && d.preheat ? this._heatedMinutes(ents) : null;
-    const n = Number(d.preheat_minutes) || 0;
-    this._warn.textContent = w !== null && n > w
-      ? smarthrtT('editor_auto_preheat_warn').replace('{n}', n).replace('{w}', w) : '';
+    if (win) this._fit(win.length);
+    this._drawBar(win);
+    const inp = this._existingCfg?.use_blueprint?.input;
+    const saved = existing && inp ? smarthrtDurations({ ...SMARTHRT_AUTO_DEFAULTS, ...inp }) : 0;
+    this._warn.textContent = win && saved > win.length ? smarthrtT('editor_auto_fitted').replace('{w}', win.length) : '';
   }
 
-  /** Minutes from the target hour to the stop hour, across midnight (e.g. 10:15 → 23:00 = 765). */
-  _heatedMinutes(ents) {
+  // ── Time bar: heated period, from the target hour to the stop hour ──
+  // Left mark: stop after the target hour. Right mark: start of the preheat. They cannot cross.
+  /** Heated period { start, length } in minutes, across midnight; null if the hours are not known. */
+  _window() {
+    const ents = this._entities();
     const mins = (eid) => {
       const v = this._hass.states[eid]?.state;
       const t = v ? new Date(v) : null;
       return t && !isNaN(t) ? t.getHours() * 60 + t.getMinutes() : null;
     };
-    const target = mins(ents?.target_sensor), stop = mins(ents?.stop_sensor);
-    if (target === null || stop === null) return null;
-    return (((stop - target) % 1440) + 1440) % 1440;
+    const start = mins(ents?.target_sensor), stop = mins(ents?.stop_sensor);
+    if (start === null || stop === null) return null;
+    const length = (stop - start + 1440) % 1440;
+    return length >= 5 ? { start, length } : null;
+  }
+
+  /** Durations kept inside the heated period. The preheat goes first (learning), unless the other mark was just switched on. */
+  _fit(length, first = 'preheat') {
+    const d = this._data;
+    let pre = Math.max(5, Math.min(Number(d.preheat_minutes) || 0, 180, length));
+    let after = Math.max(0, Math.min(Number(d.stop_after_target_minutes) || 0, 240, length));
+    if (d.preheat && d.stop_after_target && pre + after > length) {
+      if (first === 'preheat') after = length - pre;
+      else { after = Math.min(after, length - 5); pre = Math.min(pre, length - after); }
+    }
+    if (pre !== d.preheat_minutes || after !== d.stop_after_target_minutes) this._data = { ...d, preheat_minutes: pre, stop_after_target_minutes: after };
+  }
+
+  /** Move a mark: the other one is the limit. */
+  _setMark(key, value) {
+    const win = this._window(), d = this._data;
+    if (!win) return;
+    const other = key === 'preheat' ? (d.stop_after_target ? d.stop_after_target_minutes : 0) : (d.preheat ? d.preheat_minutes : 0);
+    const [min, max] = key === 'preheat' ? [5, 180] : [0, 240];
+    this._data = { ...d, [`${key}_minutes`]: Math.max(min, Math.min(max, win.length - other, Math.round(value))) };
+    this._msg.textContent = '';
+    this._render();
+  }
+
+  _bindBar() {
+    this._bar.innerHTML = `<style>
+      .hb{margin:16px 0 8px;color:var(--primary-text-color)}
+      .hb-ends{display:flex;justify-content:space-between;font-size:.9em;color:var(--secondary-text-color)}
+      .hb-track{position:relative;height:12px;margin:16px 14px;border-radius:6px;background:var(--divider-color,#ccc)}
+      .hb-track i{position:absolute;top:0;bottom:0;background:var(--state-climate-heat-color,#ff8100);border-radius:6px}
+      .hb-mark{position:absolute;top:50%;width:28px;height:28px;margin:-14px 0 0 -14px;padding:0;border-radius:50%;border:3px solid var(--state-climate-heat-color,#ff8100);background:var(--card-background-color,#fff);cursor:grab;touch-action:none;box-sizing:border-box}
+      .hb-mark:focus-visible{outline:2px solid var(--primary-color);outline-offset:2px}
+      .hb-row{display:grid;grid-template-columns:auto 1fr auto;gap:2px 8px;align-items:center;margin-top:10px;cursor:pointer}
+      .hb-row input{width:20px;height:20px;margin:0;accent-color:var(--primary-color)}
+      .hb-row b{font-variant-numeric:tabular-nums;white-space:nowrap}
+      .hb small{color:var(--secondary-text-color);font-size:.85em}.hb-row small{grid-column:2/4}
+      .hb [hidden]{display:none}</style>
+      <div class="hb"><div class="hb-ends"><span data-t="start"></span><span data-t="stop"></span></div>
+      <div class="hb-track"><i data-z="after"></i><i data-z="preheat"></i>
+        <button type="button" class="hb-mark" role="slider" data-m="stop_after_target"></button>
+        <button type="button" class="hb-mark" role="slider" data-m="preheat"></button></div>
+      <small data-t="hint"></small>
+      ${['stop_after_target', 'preheat'].map((k) => `<label class="hb-row"><input type="checkbox" data-c="${k}"><span data-l="${k}"></span><b data-v="${k}"></b><small data-h="${k}"></small></label>`).join('')}</div>`;
+    const track = this._bar.querySelector('.hb-track');
+    for (const mark of this._bar.querySelectorAll('.hb-mark')) {
+      const own = mark.dataset.m;
+      let key = own, grab = null, from = 0; // grab: distance between the finger and the centre of the mark
+      mark.addEventListener('pointerdown', (e) => {
+        const r = mark.getBoundingClientRect();
+        grab = e.clientX - (r.left + r.width / 2);
+        from = e.clientX;
+        // Marks (almost) one on the other: the direction of the first move tells which one is meant
+        const d = this._data, win = this._window();
+        const close = win && d.preheat && d.stop_after_target && ((win.length - smarthrtDurations(d)) / win.length) * track.clientWidth < 28;
+        key = close ? null : own;
+        mark.setPointerCapture?.(e.pointerId);
+        for (const m of this._bar.querySelectorAll('.hb-mark')) m.style.zIndex = m === mark ? 1 : 0;
+      });
+      mark.addEventListener('pointermove', (e) => {
+        const win = this._window();
+        if (grab === null || !win) return;
+        if (!key) {
+          if (Math.abs(e.clientX - from) < 3) return;
+          key = e.clientX < from ? 'stop_after_target' : 'preheat';
+          const other = this._bar.querySelector(`[data-m=${key}]`).getBoundingClientRect();
+          grab = from - (other.left + other.width / 2);
+        }
+        const r = track.getBoundingClientRect(), step = win.length > 60 ? 5 : 1;
+        const at = ((e.clientX - grab - r.left) / r.width) * win.length;
+        this._setMark(key, Math.round((key === 'preheat' ? win.length - at : at) / step) * step);
+      });
+      for (const end of ['pointerup', 'pointercancel']) mark.addEventListener(end, () => { grab = null; });
+      mark.addEventListener('keydown', (e) => {
+        const by = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 15, PageDown: -15 }[e.key];
+        if (!by) return;
+        e.preventDefault();
+        this._setMark(own, this._data[`${own}_minutes`] + (own === 'preheat' ? -by : by)); // to the right = shorter preheat
+      });
+    }
+    for (const box of this._bar.querySelectorAll('input')) {
+      box.addEventListener('change', () => {
+        const win = this._window();
+        this._data = { ...this._data, [box.dataset.c]: box.checked };
+        if (win) this._fit(win.length, box.dataset.c);
+        this._msg.textContent = '';
+        this._render();
+      });
+    }
+  }
+
+  _drawBar(win) {
+    this._bar.style.display = win ? '' : 'none';
+    if (!win) return;
+    const d = this._data, $ = (s) => this._bar.querySelector(s);
+    const clock = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+    const after = d.stop_after_target ? d.stop_after_target_minutes : win.length; // no stop: heated until the stop hour
+    const pre = d.preheat && d.stop_after_target ? d.preheat_minutes : 0;
+    $('[data-t=start]').textContent = `🎯 ${clock(win.start)}`;
+    $('[data-t=stop]').textContent = `${clock(win.start + win.length)} ⏻`;
+    $('[data-t=hint]').textContent = smarthrtT('editor_auto_bar_hint');
+    $('[data-z=after]').style.cssText = `left:0;width:${(after / win.length) * 100}%`;
+    $('[data-z=preheat]').style.cssText = `right:0;width:${(pre / win.length) * 100}%`;
+    const marks = { stop_after_target: [d.stop_after_target, after, after], preheat: [pre > 0, win.length - pre, pre] };
+    for (const [key, [shown, at, n]] of Object.entries(marks)) {
+      const mark = $(`[data-m=${key}]`), text = `${clock(win.start + at)} (${n} min)`;
+      mark.hidden = !shown;
+      mark.style.left = `${(at / win.length) * 100}%`;
+      mark.setAttribute('aria-label', smarthrtT(`editor_auto_${key}_minutes`));
+      mark.setAttribute('aria-valuemin', key === 'preheat' ? 5 : 0);
+      mark.setAttribute('aria-valuemax', win.length);
+      mark.setAttribute('aria-valuenow', n);
+      mark.setAttribute('aria-valuetext', text);
+      $(`[data-c=${key}]`).checked = !!d[key];
+      $(`[data-l=${key}]`).textContent = smarthrtT(`editor_auto_${key}`);
+      $(`[data-h=${key}]`).textContent = smarthrtT(`help_auto_${key}`);
+      $(`[data-v=${key}]`).textContent = shown ? text : '';
+    }
   }
 
   async _submit() {
     this._btn.disabled = true;
     try {
       await this._write();
+      this._render(); // durations saved: no more warning
       this._msg.textContent = `✔ ${smarthrtT('editor_auto_saved')}`;
     } catch (err) {
       this._msg.textContent = `${smarthrtT('editor_auto_error')} ${err?.message || err?.body?.message || err}`;

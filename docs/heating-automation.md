@@ -8,7 +8,8 @@ SmartHRT computes **when** to heat, it does not drive the heaters. One automatio
 
 1. On the card: ⚙, then the **thermostat** button (administrators).
 2. **SmartHRT automation**: choose one or more heaters (switch, pilot wire `select`, `climate`) and the options.
-3. **Create the automation**. To correct it later: same button, then **Update the automation**.
+3. **Time bar**, between the target hour and the stop: the left mark sets the stop after the target, the right one the start of the preheat. They cannot cross.
+4. **Create the automation**. To correct it later: same button, then **Update the automation**.
 
 ## What it does
 
@@ -26,7 +27,19 @@ SmartHRT computes **when** to heat, it does not drive the heaters. One automatio
 | **Target** | at the target hour | normal heating |
 | **Stop after the target** (option) | M minutes later (default 5) | The room keeps its heat for a while. Turn it off if another schedule heats during the day |
 
+If the target hour or the stop changes later (alarm, evening), the durations are kept. If they overlap, the preheat wins: the heating stays on until the stop.
+
 **SmartHRT off**: the automation is disabled too. Nothing heats **nor stops** any more: a heater that is on stays on.
+
+## What the card shows
+
+| State | When |
+|---|---|
+| The one of SmartHRT | night and recovery; **ON** during the day while heating (preheat, after the target) |
+| **Waiting** | during the day, heating stopped by the automation |
+| **Off** | SmartHRT off |
+
+This is what the automation did, not a measurement of the heater.
 
 ## Window contacts (option)
 
@@ -37,15 +50,27 @@ A window open for more than 5 minutes (adjustable) stops the heating, and the cu
 * **Blinking red**: SmartHRT is on, but its automation is off. Nothing will heat.
 * **Orange**: the opposite, SmartHRT is off but its automation is still running.
 
-## Write your own automation
+## Appendix: write your own automation
 
-On the card: **thermostat** button → **my own automation**, or `automation: automation.my_heating` in its YAML. The rules to follow:
+On the card: **thermostat** button → **my own automation**, or `automation: automation.my_heating` in its YAML. The blueprint is enough in most cases.
+
+The rules to follow:
 
 * heat only when the SmartHRT switch is on; stop without condition;
+* tell the card what has just been done, with `smarthrt_card.report_heating`; otherwise it shows ON all day;
 * answer the `smarthrt_card_command` event, otherwise the orchestrator can neither stop nor heat this room;
 * do not enable or disable the automation yourself: the integration does it with the SmartHRT switch.
 
-Template, with the entities of your SmartHRT instance instead of the `<…>`:
+The entities to put instead of the `<…>` are on the page of the SmartHRT device of the room (Settings → Devices & services → SmartHRT), among the hidden entities:
+
+| In the template | Name of the entity |
+|---|---|
+| `<stop_hour_timestamp>` | Heating Stop Hour (sensor) |
+| `<target_hour_timestamp>` | Target Hour (sensor) |
+| `<smarthrt_state>` | Machine State |
+| `<smart_switch>` | Smart Heating Mode |
+
+Minimal template, without preheat, window or stop after the target:
 
 ```yaml
 alias: My heating (living room)
@@ -80,17 +105,28 @@ actions:
           - action: switch.turn_on
             target:
               entity_id: switch.my_heater
+          - action: smarthrt_card.report_heating
+            data: {target_entity: switch.<smart_switch>, heating: true}
       - conditions: "{{ step == 'stop' }}"
         sequence:
           - action: switch.turn_off
             target:
               entity_id: switch.my_heater
+          - action: smarthrt_card.report_heating
+            data: {target_entity: switch.<smart_switch>, heating: false}
 ```
+
+To try it: Developer tools → Actions, `smarthrt_card.heating_now` with `action: heat`, then `stop`. The heater must follow. During the day, the card goes from ON to Waiting.
 
 | Action | Role |
 |---|---|
 | `smarthrt_card.heating_now` | stop or heat at once: `stop`, `heat`, `resume` (heats only within the heated period), `start_night` (starts the night), `stop_recovery` (stops the recovery in progress, once its RPth is learned) |
+| `smarthrt_card.report_heating` | tell the card that the heating has just been switched on or off (display only) |
 | `smarthrt_card.pause_learning` | do not learn from this night (window open, for instance) |
 | `smarthrt_card.link_automation` | link an automation to a room without a card |
 
-Fields, events and inner workings: [reference.md](reference.md).
+**With an AI**: give it the names of your entities, what you want, and these three links.
+
+* [This page](https://github.com/ebozonne/smartHRT-card2/blob/main/docs/heating-automation.md): the rules and the template
+* [The reference](https://github.com/ebozonne/smartHRT-card2/blob/main/docs/reference.md): fields, events, inner workings
+* [The blueprint](https://raw.githubusercontent.com/ebozonne/smartHRT-card2/main/custom_components/smarthrt_card/blueprints/smarthrt_heating.yaml): a complete example, with preheat and windows

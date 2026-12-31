@@ -65,6 +65,7 @@ from .const import (
     FRONTEND_URL,
     HOUSE_ID,
     OPT_AUTOMATIONS,
+    OPT_HEATING_REPORTED,
     OPT_HOUSE,
     OPT_LEARNING_PAUSED,
     OPT_LINKS,
@@ -74,6 +75,7 @@ from .const import (
     SERVICE_LINK_ALARM,
     SERVICE_LINK_AUTOMATION,
     SERVICE_PAUSE_LEARNING,
+    SERVICE_REPORT_HEATING,
     SERVICE_SET_MODES,
     SMARTHRT_DOMAIN,
     SMARTHRT_UID_TARGET_HOUR,
@@ -105,6 +107,10 @@ HEATING_NOW_SCHEMA = vol.Schema({
     vol.Required(ATTR_ACTION): vol.In(COMMAND_ACTIONS),
 })
 PAUSE_LEARNING_SCHEMA = vol.Schema({vol.Required(ATTR_TARGET_ENTITY): cv.entity_ids})
+REPORT_HEATING_SCHEMA = vol.Schema({
+    vol.Required(ATTR_TARGET_ENTITY): cv.entity_ids,
+    vol.Required(CONF_HEATING): cv.boolean,
+})
 CYCLE_DAYS_SCHEMA = vol.Schema({vol.Required(ATTR_TARGET_ENTITY): cv.entity_ids})
 
 ADD_FIXED_SCHEMA = vol.Schema({
@@ -318,10 +324,17 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartHRTCardConfigEntry)
             entry, options={**entry.options, OPT_LEARNING_PAUSED: paused}
         )
 
+    @callback
+    def persist_reported(reported: dict[str, bool]) -> None:
+        hass.config_entries.async_update_entry(
+            entry, options={**entry.options, OPT_HEATING_REPORTED: dict(reported)}
+        )
+
     room_links = RoomLinks(
         hass,
         entry.options.get(OPT_AUTOMATIONS, {}), persist_automations,
         entry.options.get(OPT_LEARNING_PAUSED, []), persist_paused,
+        entry.options.get(OPT_HEATING_REPORTED, {}), persist_reported,
     )
     hass.data[f"{DOMAIN}_room_links"] = room_links
     room_links.async_start()
@@ -351,6 +364,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartHRTCardConfigEntry)
         for target in call.data[ATTR_TARGET_ENTITY]:
             try:
                 await links.async_pause_learning(target)
+            except ValueError as err:
+                raise ServiceValidationError(str(err)) from err
+
+    async def report_heating(call: ServiceCall) -> None:
+        """Said by the room automation once its heaters are switched on or off (display only)."""
+        links = hass.data[f"{DOMAIN}_room_links"]
+        for target in call.data[ATTR_TARGET_ENTITY]:
+            try:
+                links.async_report(target, call.data[CONF_HEATING])
             except ValueError as err:
                 raise ServiceValidationError(str(err)) from err
 
@@ -418,6 +440,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartHRTCardConfigEntry)
         hass.services.async_register(
             DOMAIN, SERVICE_PAUSE_LEARNING, pause_learning, schema=PAUSE_LEARNING_SCHEMA
         )
+    if not hass.services.has_service(DOMAIN, SERVICE_REPORT_HEATING):
+        hass.services.async_register(
+            DOMAIN, SERVICE_REPORT_HEATING, report_heating, schema=REPORT_HEATING_SCHEMA
+        )
     if not hass.services.has_service(DOMAIN, SERVICE_LINK_AUTOMATION):
         hass.services.async_register(
             DOMAIN, SERVICE_LINK_AUTOMATION, link_automation, schema=LINK_AUTOMATION_SCHEMA
@@ -439,6 +465,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     hass.services.async_remove(DOMAIN, SERVICE_LINK_AUTOMATION)
     hass.services.async_remove(DOMAIN, SERVICE_HEATING_NOW)
     hass.services.async_remove(DOMAIN, SERVICE_PAUSE_LEARNING)
+    hass.services.async_remove(DOMAIN, SERVICE_REPORT_HEATING)
     hass.services.async_remove(DOMAIN, SERVICE_CYCLE_DAYS)
     hass.services.async_remove(DOMAIN, SERVICE_SET_MODES)
     hass.services.async_remove(DOMAIN, SERVICE_ADD_FIXED)

@@ -88,7 +88,7 @@ class CardClimate(ClimateEntity):
     _attr_entity_registry_visible_default = True
     _attr_hvac_modes = [HVACMode.OFF, HVACMode.AUTO]
     _attr_supported_features = ON_OFF
-    _unrecorded_attributes = frozenset({"custom_ui_more_info", "smarthrt_card", "heating", "automation"})
+    _unrecorded_attributes = frozenset({"custom_ui_more_info", "smarthrt_card", "heating", "heating_reported", "automation"})
     card = "smarthrt-card"
 
     @property
@@ -142,11 +142,12 @@ class RoomClimate(CardClimate):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        """Also what the cards need: is a heater connected, which automation was chosen."""
+        """Also what the cards need: is a heater connected, is it heating, which automation was chosen."""
         links = self.hass.data.get(f"{DOMAIN}_room_links")
         return {
             **super().extra_state_attributes,
             "heating": links.heating_status(self._sid) if links else None,
+            "heating_reported": links.heating_reported(self._sid) if links else None,
             "automation": links.explicit.get(self._sid) if links else None,
         }
 
@@ -176,7 +177,11 @@ class RoomClimate(CardClimate):
     def hvac_action(self) -> HVACAction:
         if self.hvac_mode is HVACMode.OFF:
             return HVACAction.OFF
-        return ACTIONS.get(self._value(self._machine), HVACAction.IDLE)
+        machine = self._value(self._machine)
+        links = self.hass.data.get(f"{DOMAIN}_room_links")
+        if machine == "heating_on" and links and links.heating_reported(self._sid) is False:
+            return HVACAction.IDLE  # SmartHRT stays in heating_on all day, heaters on or off
+        return ACTIONS.get(machine, HVACAction.IDLE)
 
     @property
     def current_temperature(self) -> float | None:

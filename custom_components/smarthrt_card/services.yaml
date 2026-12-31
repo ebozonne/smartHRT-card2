@@ -44,6 +44,18 @@ pause_learning:
         entity:
           integration: smarthrt
           multiple: true
+report_heating:
+  fields:
+    target_entity:
+      required: true
+      selector:
+        entity:
+          integration: smarthrt
+          multiple: true
+    heating:
+      required: true
+      selector:
+        boolean:
 cycle_days:
   fields:
     target_entity:

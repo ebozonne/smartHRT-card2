@@ -64,6 +64,15 @@ Fires the event below if the room automation exists and is **on** (if the smart 
 
 Switches the adaptive mode off for the current cycle, so that a disturbed night (window left open) does not skew RCth or RPth. The integration switches it back on when SmartHRT enters `heating_on`, or at startup if the cycle ended meanwhile. Nothing happens if the adaptive mode was already off; switching it on by hand cancels the pause. Paused instances are stored in the integration options (`learning_paused`).
 
+### `smarthrt_card.report_heating`
+
+| Field | Required | Value |
+|-------|----------|-------|
+| `target_entity` | yes | one or more entities of SmartHRT instances |
+| `heating` | yes | `true`: heaters just switched on; `false`: just stopped |
+
+Called by the room automation after each step; the bundled blueprint does it. SmartHRT stays in `heating_on` all day, so in that state only, the card shows ON or Waiting and the climate entity `heating` or `idle`. In the other states SmartHRT's own is shown, and a card switched off shows Off. Never reported: ON, as before. SmartHRT is told nothing. Stored in the integration options (`heating_reported`), forgotten when another automation is linked; attribute `heating_reported` of the climate entity.
+
 ### `smarthrt_card.cycle_days`
 
 Returns `{"days": {<target_entity>: "YYYY-MM-DD"}}`: the day each SmartHRT instance works for, i.e. the day of its next target hour between its stop hour and its target hour, else today. Response only.
@@ -100,6 +109,8 @@ File: `custom_components/smarthrt_card/blueprints/smarthrt_heating.yaml`, copied
 
 - Heating (normal or boost) needs `heating_allowed`: smart switch on, no window open longer than the delay, and the optional main switch in the expected state. `heat` follows the same rule.
 - Stops always apply while the automation is on.
+- Each step ends with `report_heating`.
+- Durations longer than the heated period: a preheat never starts before the target hour, and the stop after the target is skipped while the preheat runs or once the stop hour has passed.
 - Heater types: `switch` / `input_boolean` (on/off), pilot wire `select` (options per step), `climate` (`hvac_mode` heat/off, optional presets).
 - Window still open at the stop hour: learning is paused for the night.
 - A command sent during the M-minute delay runs at once, but the delayed stop still applies at its end; `heating_now` waits 10 s at most.
@@ -141,8 +152,8 @@ It replaces a hand-written router (lists of heaters and automations): the integr
 
 | File | Role |
 |------|------|
-| `room_link.py` | `RoomLinks`: resolution, switch tracking, `async_link`, `async_command`, `async_pause_learning` and its restore, `cycle_day`, `_track_stops` (night event) |
-| `__init__.py` | services `link_automation`, `heating_now`, `pause_learning`, `cycle_days`; persistence of `automations` and `learning_paused` |
+| `room_link.py` | `RoomLinks`: resolution, switch tracking, `async_link`, `async_command`, `async_pause_learning` and its restore, `async_report`, `cycle_day`, `_track_stops` (night event) |
+| `__init__.py` | services `link_automation`, `heating_now`, `pause_learning`, `report_heating`, `cycle_days`; persistence of `automations`, `learning_paused` and `heating_reported` |
 | `const.py` | `OPT_AUTOMATIONS`, `OPT_LEARNING_PAUSED`, `BLUEPRINT_PATH`, `EVENT_COMMAND`, `COMMAND_ACTIONS` |
 | `blueprints/smarthrt_heating.yaml` | bundled blueprint, `command` and window triggers |
 | `blueprints/smarthrt_orchestrator.yaml` | presence modes → SmartHRT on/off, typical week and return date, `heating_now` stop / start_night / resume |

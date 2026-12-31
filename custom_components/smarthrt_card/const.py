@@ -46,6 +46,9 @@ SERVICE_CYCLE_DAYS = "cycle_days"
 # Learning paused until the end of the current cycle: [<smarthrt entry_id>, ...]
 OPT_LEARNING_PAUSED = "learning_paused"
 SERVICE_PAUSE_LEARNING = "pause_learning"
+# Last thing the room automation said it did: {<smarthrt entry_id>: heating or not}
+OPT_HEATING_REPORTED = "heating_reported"
+SERVICE_REPORT_HEATING = "report_heating"
 ATTR_AUTOMATION = "automation"
 ATTR_ACTION = "action"
 # resume = heat only between the target hour and the stop hour (day-time arrival)

@@ -154,6 +154,20 @@
         }
       }
     },
+    "report_heating": {
+      "name": "Report the heating state",
+      "description": "To be called by a room automation once it has switched its heaters on or off. During the day the card then shows ON or Waiting. Display only: SmartHRT is told nothing. The bundled blueprint already does it.",
+      "fields": {
+        "target_entity": {
+          "name": "SmartHRT entities",
+          "description": "One entity of each SmartHRT instance."
+        },
+        "heating": {
+          "name": "Heating",
+          "description": "On: the heaters have just been switched on. Off: they have just been stopped."
+        }
+      }
+    },
     "set_modes": {
       "name": "Set modes",
       "description": "Creates the house mode and return date entities of the orchestrator, or changes the list of modes.",

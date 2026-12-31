@@ -154,6 +154,20 @@
         }
       }
     },
+    "report_heating": {
+      "name": "Signaler l'état du chauffage",
+      "description": "À appeler par l'automatisation d'une pièce quand elle vient d'allumer ou de couper ses radiateurs. En journée, la carte affiche alors ON ou En attente. Affichage seulement : rien n'est dit à SmartHRT. Le blueprint fourni le fait déjà.",
+      "fields": {
+        "target_entity": {
+          "name": "Entités SmartHRT",
+          "description": "Une entité de chaque instance SmartHRT."
+        },
+        "heating": {
+          "name": "Chauffage",
+          "description": "Activé : les radiateurs viennent d'être allumés. Désactivé : ils viennent d'être coupés."
+        }
+      }
+    },
     "set_modes": {
       "name": "Définir les modes",
       "description": "Crée les entités mode et date de retour de l'orchestrateur, ou change la liste des modes.",
