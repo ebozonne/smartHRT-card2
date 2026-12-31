@@ -8,7 +8,7 @@ SmartHRT calcule **quand** chauffer, il ne commande pas les radiateurs. Une auto
 
 1. Sur la carte : ⚙, puis le bouton **thermostat** (administrateurs).
 2. **Automation SmartHRT** : choisissez un ou plusieurs radiateurs (interrupteur, fil pilote `select`, `climate`) et les options.
-3. **Barre de temps**, entre l'heure cible et l'arrêt : le repère de gauche fixe l'arrêt après la cible, celui de droite le début de la préchauffe. Ils ne peuvent pas se croiser.
+3. **Barre de temps**, entre l'heure cible et l'arrêt : le repère de gauche termine le chauffage après la cible, celui de droite commence la préchauffe. Chacun s'active avec sa case, ils ne peuvent pas se croiser.
 4. **Créer l'automation**. Pour la corriger plus tard : même bouton, puis **Mettre à jour l'automation**.
 
 ## Ce qu'elle fait
@@ -25,7 +25,7 @@ SmartHRT calcule **quand** chauffer, il ne commande pas les radiateurs. Une auto
 | **Arrêt** | à l'heure d'arrêt de la carte | |
 | **Relance** | calculée par SmartHRT | chauffage en boost jusqu'à l'heure cible |
 | **Cible** | à l'heure cible | chauffage normal |
-| **Arrêt après la cible** (option) | M minutes après (5 par défaut) | La pièce garde sa chaleur un moment. À désactiver si un autre programme chauffe la journée |
+| **Chauffage après la cible** (option) | pendant M minutes (5 par défaut) | Puis la pièce garde sa chaleur un moment. Décoché : rien après l'heure cible. Repère au bout de la barre : jusqu'à l'arrêt |
 
 Si l'heure cible ou l'arrêt change ensuite (réveil, Soirée), les durées sont gardées. Si elles se chevauchent, la préchauffe l'emporte : le chauffage reste allumé jusqu'à l'arrêt.
 

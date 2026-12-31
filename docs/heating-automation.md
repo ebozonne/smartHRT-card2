@@ -8,7 +8,7 @@ SmartHRT computes **when** to heat, it does not drive the heaters. One automatio
 
 1. On the card: ⚙, then the **thermostat** button (administrators).
 2. **SmartHRT automation**: choose one or more heaters (switch, pilot wire `select`, `climate`) and the options.
-3. **Time bar**, between the target hour and the stop: the left mark sets the stop after the target, the right one the start of the preheat. They cannot cross.
+3. **Time bar**, between the target hour and the stop: the left mark ends the heating after the target, the right one starts the preheat. Each one has its checkbox, they cannot cross.
 4. **Create the automation**. To correct it later: same button, then **Update the automation**.
 
 ## What it does
@@ -25,7 +25,7 @@ SmartHRT computes **when** to heat, it does not drive the heaters. One automatio
 | **Stop** | at the stop hour of the card | |
 | **Recovery** | computed by SmartHRT | boost heating until the target hour |
 | **Target** | at the target hour | normal heating |
-| **Stop after the target** (option) | M minutes later (default 5) | The room keeps its heat for a while. Turn it off if another schedule heats during the day |
+| **Heating after the target** (option) | for M minutes (default 5) | Then the room keeps its heat for a while. Unchecked: nothing after the target hour. Mark at the end of the bar: until the stop |
 
 If the target hour or the stop changes later (alarm, evening), the durations are kept. If they overlap, the preheat wins: the heating stays on until the stop.
 

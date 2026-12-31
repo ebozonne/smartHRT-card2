@@ -80,7 +80,9 @@ blueprint:
         number: {min: 5, max: 180, step: 5, unit_of_measurement: min, mode: box}
     stop_after_target:
       name: Stop after the target hour
-      description: Room inertia keeps the temperature for a while after the target hour.
+      description: >-
+        On: heat for the delay below, then stop (0 = nothing after the target hour).
+        Off: heat until the heating stop hour.
       default: true
       selector:
         boolean: {}
@@ -88,7 +90,7 @@ blueprint:
       name: Stop delay after the target hour
       default: 5
       selector:
-        number: {min: 0, max: 240, step: 1, unit_of_measurement: min, mode: box}
+        number: {min: 0, max: 1435, step: 1, unit_of_measurement: min, mode: box}
     main_switch:
       name: Main heating switch (optional)
       description: >-
@@ -256,11 +258,17 @@ variables:
       {% set s = (stop | as_local).hour * 60 + (stop | as_local).minute %}
       {{ (now().hour * 60 + now().minute - t) % 1440 < (s - t) % 1440 }}
     {% endif %}
+  # No heating wanted after the target hour: not even a short pulse, unless the preheat runs.
+  target_heats: >-
+    {% set stop = states(stop_sensor) | as_datetime(none) %}
+    {{ not stop_after_target or stop_after_target_minutes | int(5) > 0
+       or (preheat and is_state(adaptive_switch, 'on') and stop is not none
+           and stop - timedelta(minutes=preheat_minutes | int(30)) <= now() < stop) }}
   command: >-
     {{ trigger.event.data.action if trigger.id == 'command' else '' }}
   heat: >-
     {{ heating_allowed and (
-         trigger.id in ['recovery', 'target'] or command == 'heat' or window_resume
+         trigger.id == 'recovery' or (trigger.id == 'target' and target_heats) or command == 'heat' or window_resume
          or (trigger.id == 'preheat' and in_day and preheat and is_state(adaptive_switch, 'on'))) }}
   boost: "{{ trigger.id == 'recovery' or (window_resume and is_state(state_sensor, 'heating_process')) }}"
   # The night decay (RCth) or the recovery (RPth) is measured with a window open.

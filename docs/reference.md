@@ -102,7 +102,7 @@ File: `custom_components/smarthrt_card/blueprints/smarthrt_heating.yaml`, copied
 | `preheat` | stop hour − N min | normal heating, if preheat on and adaptive mode on |
 | `stop_night` | stop hour | stop |
 | `recovery` | SmartHRT state → `heating_process` | boost |
-| `target` | target hour | normal heating, then stop after M min if enabled |
+| `target` | target hour | normal heating, then stop after M min; M = 0: stop at once; `stop_after_target` off: until the stop hour |
 | `command` | event `smarthrt_card_command` for this smart switch | `heat` → normal heating, `stop` → stop |
 | `window_open` | a contact of `window_sensors` on for `window_delay` min | stop; `pause_learning` if between the stop hour and the end of the recovery |
 | `window_closed` | contact on → off after an opening longer than the delay, no other window open | boost if `heating_process`; normal heating if the room should be heated at that time; else nothing |

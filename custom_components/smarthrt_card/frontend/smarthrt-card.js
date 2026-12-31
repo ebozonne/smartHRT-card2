@@ -126,8 +126,9 @@ const SMARTHRT_EN_FALLBACK = {
   editor_auto_preheat_minutes: 'Preheat duration',
   editor_auto_bar_hint: 'Drag the two marks. If the hours change later (alarm, evening), the durations are kept and never overlap.',
   editor_auto_fitted: '⚠ The saved durations exceeded the heated period ({w} min). They are shortened here: update the automation to save them.',
-  editor_auto_stop_after_target: 'Stop after the target hour',
-  editor_auto_stop_after_target_minutes: 'Delay after the target hour',
+  editor_auto_stop_after_target: 'Heating after the target hour',
+  editor_auto_until_stop: 'until the stop',
+  editor_auto_stop_after_target_minutes: 'Heating duration after the target hour',
   editor_auto_main_switch: 'Main heating switch (optional, e.g. season)',
   editor_auto_window_sensors: 'Window contacts (optional)',
   editor_auto_window_delay: 'Open longer than',
@@ -147,7 +148,7 @@ const SMARTHRT_EN_FALLBACK = {
   help_auto_heater: 'Switch: on/off. Pilot wire: normal, boost (recovery) and stop options. Thermostat: heat mode on/off (optional presets). Several heaters: +.',
   help_auto_window_sensors: 'Window left open: the heaters stop and learning is paused for the current cycle. Heating resumes when it closes, if the room should be heated.',
   help_auto_preheat: 'Needed for learning: the room is in steady state at the stop hour, so SmartHRT measures a clean night temperature decay (RCth).',
-  help_auto_stop_after_target: 'Room inertia keeps the temperature for a while: choose the time you need (shower, breakfast…).',
+  help_auto_stop_after_target: 'The time you need (shower, breakfast…); the room then keeps its heat for a while. Mark at the end of the bar: heated until the stop hour.',
   // Upgrade info shown when the card runs without the smarthrt_card integration
   title_info: 'New: alarm link — how to upgrade',
   info_title: 'SmartHRT Card is now an integration',
@@ -2170,8 +2171,7 @@ class SmartHRTAutoPanel extends HTMLElement {
       ...(this._window() ? [] : [
         { name: 'preheat', selector: { boolean: {} } },
         ...(d.preheat ? [{ name: 'preheat_minutes', selector: num(5, 180, 5) }] : []),
-        { name: 'stop_after_target', selector: { boolean: {} } },
-        ...(d.stop_after_target ? [{ name: 'stop_after_target_minutes', selector: num(0, 240, 1) }] : []),
+        ...(d.stop_after_target ? [{ name: 'stop_after_target_minutes', selector: num(0, 1435, 1) }] : []),
       ]),
     );
     return schema;
@@ -2281,7 +2281,7 @@ class SmartHRTAutoPanel extends HTMLElement {
   }
 
   // ── Time bar: heated period, from the target hour to the stop hour ──
-  // Left mark: stop after the target hour. Right mark: start of the preheat. They cannot cross.
+  // Left mark: end of the heating after the target hour. Right mark: start of the preheat. They cannot cross.
   /** Heated period { start, length } in minutes, across midnight; null if the hours are not known. */
   _window() {
     const ents = this._entities();
@@ -2296,11 +2296,11 @@ class SmartHRTAutoPanel extends HTMLElement {
     return length >= 5 ? { start, length } : null;
   }
 
-  /** Durations kept inside the heated period. The preheat goes first (learning), unless the other mark was just switched on. */
+  /** Durations kept inside the period. The preheat goes first (learning), unless the other heating was just switched on. */
   _fit(length, first = 'preheat') {
     const d = this._data;
     let pre = Math.max(5, Math.min(Number(d.preheat_minutes) || 0, 180, length));
-    let after = Math.max(0, Math.min(Number(d.stop_after_target_minutes) || 0, 240, length));
+    let after = Math.max(0, Math.min(Number(d.stop_after_target_minutes) || 0, length));
     if (d.preheat && d.stop_after_target && pre + after > length) {
       if (first === 'preheat') after = length - pre;
       else { after = Math.min(after, length - 5); pre = Math.min(pre, length - after); }
@@ -2308,13 +2308,24 @@ class SmartHRTAutoPanel extends HTMLElement {
     if (pre !== d.preheat_minutes || after !== d.stop_after_target_minutes) this._data = { ...d, preheat_minutes: pre, stop_after_target_minutes: after };
   }
 
-  /** Move a mark: the other one is the limit. */
+  /** Minutes heated on each side. No stop after the target (`stop_after_target` false) = heated until the stop hour. */
+  _heated(length) {
+    const d = this._data, preheat = d.preheat ? d.preheat_minutes : 0, all = !d.stop_after_target;
+    return { preheat, all, stop_after_target: all ? length - preheat : d.stop_after_target_minutes };
+  }
+
+  /** Move a mark: the other one is the limit. Left mark at its limit = heated until the stop hour. */
   _setMark(key, value) {
     const win = this._window(), d = this._data;
     if (!win) return;
-    const other = key === 'preheat' ? (d.stop_after_target ? d.stop_after_target_minutes : 0) : (d.preheat ? d.preheat_minutes : 0);
-    const [min, max] = key === 'preheat' ? [5, 180] : [0, 240];
-    this._data = { ...d, [`${key}_minutes`]: Math.max(min, Math.min(max, win.length - other, Math.round(value))) };
+    const now = this._heated(win.length), v = Math.round(value);
+    if (key === 'preheat') {
+      const max = Math.min(180, win.length - (now.all ? 0 : now.stop_after_target));
+      this._data = { ...d, preheat_minutes: Math.max(5, Math.min(max, v)) };
+    } else {
+      const max = win.length - now.preheat, after = Math.max(Math.min(win.length > 60 ? 5 : 1, max), Math.min(max, v));
+      this._data = { ...d, stop_after_target: after < max, stop_after_target_minutes: after };
+    }
     this._msg.textContent = '';
     this._render();
   }
@@ -2348,7 +2359,8 @@ class SmartHRTAutoPanel extends HTMLElement {
         from = e.clientX;
         // Marks (almost) one on the other: the direction of the first move tells which one is meant
         const d = this._data, win = this._window();
-        const close = win && d.preheat && d.stop_after_target && ((win.length - smarthrtDurations(d)) / win.length) * track.clientWidth < 28;
+        const h = win && this._heated(win.length);
+        const close = h && d.preheat && h.stop_after_target > 0 && ((win.length - h.preheat - h.stop_after_target) / win.length) * track.clientWidth < 28;
         key = close ? null : own;
         mark.setPointerCapture?.(e.pointerId);
         for (const m of this._bar.querySelectorAll('.hb-mark')) m.style.zIndex = m === mark ? 1 : 0;
@@ -2371,13 +2383,16 @@ class SmartHRTAutoPanel extends HTMLElement {
         const by = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 15, PageDown: -15 }[e.key];
         if (!by) return;
         e.preventDefault();
-        this._setMark(own, this._data[`${own}_minutes`] + (own === 'preheat' ? -by : by)); // to the right = shorter preheat
+        const win = this._window();
+        if (win) this._setMark(own, this._heated(win.length)[own] + (own === 'preheat' ? -by : by)); // to the right = shorter preheat
       });
     }
     for (const box of this._bar.querySelectorAll('input')) {
       box.addEventListener('change', () => {
         const win = this._window();
-        this._data = { ...this._data, [box.dataset.c]: box.checked };
+        const d = this._data;
+        if (box.dataset.c === 'preheat') this._data = { ...d, preheat: box.checked };
+        else this._data = { ...d, stop_after_target: true, stop_after_target_minutes: box.checked ? SMARTHRT_AUTO_DEFAULTS.stop_after_target_minutes : 0 };
         if (win) this._fit(win.length, box.dataset.c);
         this._msg.textContent = '';
         this._render();
@@ -2390,16 +2405,15 @@ class SmartHRTAutoPanel extends HTMLElement {
     if (!win) return;
     const d = this._data, $ = (s) => this._bar.querySelector(s);
     const clock = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
-    const after = d.stop_after_target ? d.stop_after_target_minutes : win.length; // no stop: heated until the stop hour
-    const pre = d.preheat && d.stop_after_target ? d.preheat_minutes : 0;
+    const { preheat: pre, stop_after_target: after, all } = this._heated(win.length);
     $('[data-t=start]').textContent = `🎯 ${clock(win.start)}`;
     $('[data-t=stop]').textContent = `${clock(win.start + win.length)} ⏻`;
     $('[data-t=hint]').textContent = smarthrtT('editor_auto_bar_hint');
     $('[data-z=after]').style.cssText = `left:0;width:${(after / win.length) * 100}%`;
     $('[data-z=preheat]').style.cssText = `right:0;width:${(pre / win.length) * 100}%`;
-    const marks = { stop_after_target: [d.stop_after_target, after, after], preheat: [pre > 0, win.length - pre, pre] };
+    const marks = { stop_after_target: [after > 0, after, after], preheat: [pre > 0, win.length - pre, pre] };
     for (const [key, [shown, at, n]] of Object.entries(marks)) {
-      const mark = $(`[data-m=${key}]`), text = `${clock(win.start + at)} (${n} min)`;
+      const mark = $(`[data-m=${key}]`), text = all && key === 'stop_after_target' ? smarthrtT('editor_auto_until_stop') : `${clock(win.start + at)} (${n} min)`;
       mark.hidden = !shown;
       mark.style.left = `${(at / win.length) * 100}%`;
       mark.setAttribute('aria-label', smarthrtT(`editor_auto_${key}_minutes`));
@@ -2407,7 +2421,7 @@ class SmartHRTAutoPanel extends HTMLElement {
       mark.setAttribute('aria-valuemax', win.length);
       mark.setAttribute('aria-valuenow', n);
       mark.setAttribute('aria-valuetext', text);
-      $(`[data-c=${key}]`).checked = !!d[key];
+      $(`[data-c=${key}]`).checked = shown;
       $(`[data-l=${key}]`).textContent = smarthrtT(`editor_auto_${key}`);
       $(`[data-h=${key}]`).textContent = smarthrtT(`help_auto_${key}`);
       $(`[data-v=${key}]`).textContent = shown ? text : '';

@@ -250,7 +250,7 @@ name: 🛁 Bathroom
 * 🗓️ Settings of the orchestrator one day at a time, first typical week ready to use, the mode in use shown first, evening up to 6 am, and the SmartHRT card one touch away. The return date shows the mode of that day.
 * 📥 The card can also be installed without SmartHRT, and says what to do next. ⚠ "SmartHRT to update" if its version is too old. [FAQ](docs/faq.md).
 * 💡 During the day the card shows **ON** only while heating, **Waiting** otherwise, and **Off** when SmartHRT is off. Your own automation can tell it too: `report_heating` service.
-* 🎚️ Heating automation: the stop after the target and the preheat are set on a time bar, and can no longer overlap. Fixed: with less than 35 min between the target and the stop, the heating stopped in the middle of the preheat.
+* 🎚️ Heating automation: the heating after the target and the preheat are set on a time bar, and can no longer overlap. Fixed: with less than 35 min between the target and the stop, the heating stopped in the middle of the preheat.
 * 📈 Expert mode: chart of the recoveries, the error of each night.
 * 🌍 Fixed: the first card of a page could keep a few labels in English.
 

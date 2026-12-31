@@ -250,7 +250,7 @@ name: 🛁 Salle de bain
 * 🗓️ Réglages de l'orchestrateur un jour à la fois, première semaine type déjà prête, mode en cours affiché d'abord, Soirée jusqu'à 6 h, et la carte SmartHRT à portée de doigt. La date de retour affiche le mode de ce jour-là.
 * 📥 La carte s'installe aussi sans SmartHRT, et dit quoi faire ensuite. ⚠ « SmartHRT à mettre à jour » si sa version est trop ancienne. [Questions fréquentes](docs/faq.fr.md).
 * 💡 En journée, la carte affiche **ON** seulement quand le chauffage est allumé, **En attente** sinon, et **Désactivé** quand SmartHRT est éteint. Votre propre automatisation peut le dire aussi : service `report_heating`.
-* 🎚️ Automatisation de chauffage : l'arrêt après la cible et la préchauffe se règlent sur une barre de temps, sans chevauchement possible. Corrigé : avec moins de 35 min entre la cible et l'arrêt, le chauffage se coupait au milieu de la préchauffe.
+* 🎚️ Automatisation de chauffage : le chauffage après la cible et la préchauffe se règlent sur une barre de temps, sans chevauchement possible. Corrigé : avec moins de 35 min entre la cible et l'arrêt, le chauffage se coupait au milieu de la préchauffe.
 * 📈 Mode expert : graphique des relances, l'erreur de chaque nuit.
 * 🌍 Corrigé : la première carte d'une page pouvait garder quelques libellés en anglais.
 
