@@ -43,7 +43,7 @@ This is what the automation did, not a measurement of the heater.
 
 ## Window contacts (option)
 
-A window open for more than 5 minutes (adjustable) stops the heating, and the current night does not count for learning. When it closes, heating resumes if the room should be heated at that time.
+A window open for more than 5 minutes (adjustable) stops the heating, and the cooling of that night is not learned (RCth). The recovery is (RPth), if the window is closed before it starts. When it closes, heating resumes if the room should be heated at that time.
 
 ## When the button changes color (expert mode)
 

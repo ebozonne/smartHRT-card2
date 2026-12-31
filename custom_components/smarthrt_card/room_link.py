@@ -22,9 +22,11 @@ Contract (see docs/heating-automation.md):
   purpose is stored like a link ("none").
 - `cycle_days` and the `smarthrt_card_night` event (30 s after each stop hour) let the
   orchestrator ask, per instance, whether the day of its next target hour needs it.
-- `pause_learning` switches the adaptive mode off for the current cycle only (e.g. window
-  left open at night): it comes back on when SmartHRT enters `heating_on`, once the
-  skewed RCth / RPth of that cycle are computed. Nothing is done if it was already off.
+- `pause_learning` switches the adaptive mode off for a disturbed night only (e.g. window left
+  open). It comes back on when the recovery starts, once the skewed RCth is computed: RPth only
+  depends on the temperature at that moment. Window still open (or unknown: automation of the
+  user), or opened during the recovery: when SmartHRT enters `heating_on`. Nothing is done if it
+  was already off.
 - `report_heating` is how the room automation says that it has just heated or stopped. During
   the day SmartHRT stays in `heating_on`, heaters on or off: the card and the climate entity
   then show this instead. SmartHRT itself is told nothing.
@@ -362,8 +364,20 @@ class RoomLinks:
         if new.entity_id.startswith("switch."):
             if new.state == STATE_ON:  # switched back on by the user: their choice wins
                 self._set_paused(sid, False)
-        elif new.state == CYCLE_END_STATE:
+        elif new.state == CYCLE_END_STATE or (
+            new.state in RECOVERY_STATES
+            and (old is None or old.state not in RECOVERY_STATES)
+            and self._windows_closed(sid)
+        ):
             await self._async_restore_learning(sid)
+
+    def _windows_closed(self, sid: str) -> bool:
+        """All the window contacts of the room automation are closed (False: none known)."""
+        auto = self.automation(sid)
+        windows = blueprint_inputs(self.hass, auto).get("window_sensors") if auto else None
+        if isinstance(windows, str):
+            windows = [windows]
+        return bool(windows) and all(self.hass.states.is_state(w, STATE_OFF) for w in windows)
 
     @callback
     def _set_paused(self, sid: str, paused: bool) -> None:
@@ -382,10 +396,10 @@ class RoomLinks:
         await self.hass.services.async_call(
             "switch", "turn_on", {"entity_id": switch}, blocking=True
         )
-        _LOGGER.info("%s: learning resumed (cycle over)", switch)
+        _LOGGER.info("%s: learning resumed", switch)
 
     async def async_pause_learning(self, target_entity: str) -> None:
-        """Adaptive mode off until the end of the current cycle (no-op when already off)."""
+        """Adaptive mode off for the current night (no-op when already off)."""
         sid = self.entry_of(target_entity)
         if sid is None:
             raise ValueError(f"{target_entity} is not a SmartHRT entity")
@@ -397,7 +411,7 @@ class RoomLinks:
             "switch", "turn_off", {"entity_id": switch}, blocking=True
         )
         self._set_paused(sid, True)
-        _LOGGER.info("%s: learning paused until the end of the cycle", switch)
+        _LOGGER.info("%s: learning paused for this night", switch)
 
     # ── Sync ─────────────────────────────────────────────────────────────
     async def _on_switch(self, event: Event[EventStateChangedData]) -> None:

@@ -1314,7 +1314,7 @@ class SmartHRTCard extends HTMLElement {
       </svg>`;
 
     const nPts = pairs.length;
-    const perf = this._expertView === 'perf' ? this._perfFace(W, Math.min(175, Math.max(110, (this._frontHeight || 283) - 110))) : null;
+    const perf = this._expertView === 'perf' ? this._perfFace(W, Math.min(175, Math.max(110, (this._frontHeight || 283) - 142))) : null;
 
     // Read adaptive switch state
     const adaptiveOn = this._estate('switch_adaptive') === 'on';
@@ -1405,9 +1405,6 @@ class SmartHRTCard extends HTMLElement {
             <button class="btn-expert" id="btn-expert" title="${this._tr('title_back')}">⚙</button>
           </div>
         </div>
-        ${perf ? `<div class="perf-last">${perf.last}</div>
-        <div class="chart-wrap">${perf.chart}</div>
-        <div class="rcth-legend">${this._tr('perf_band')}</div>` : `
         <div class="relax-row">
           <button class="relax-brain" id="btn-adaptive" title="${this._tr('title_adaptive')}">${adaptiveOn ? '🧠' : '🧠'}</button>
           <input class="relax-slider" id="relax-slider" type="range" min="0" max="2" step="0.05"
@@ -1415,6 +1412,9 @@ class SmartHRTCard extends HTMLElement {
             ${relaxDisabled ? 'disabled' : ''}>
           <span class="relax-val${relaxDisabled ? ' dimmed' : ''}" id="relax-val">${isNaN(relaxVal) ? '—' : relaxVal.toFixed(2)}</span>
         </div>
+        ${perf ? `<div class="perf-last">${perf.last}</div>
+        <div class="chart-wrap">${perf.chart}</div>
+        <div class="rcth-legend">${this._tr('perf_band')}</div>` : `
         <div class="chart-wrap">${chart}</div>
         ${grid ? this._durationLegend(grid) : `<div class="rcth-values">
           <div class="rcth-val"><strong>${rcthLW.toFixed(2)}</strong>U=10</div>

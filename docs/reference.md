@@ -62,7 +62,7 @@ Fires the event below if the room automation exists and is **on** (if the smart 
 |-------|----------|-------|
 | `target_entity` | yes | one or more entities of SmartHRT instances |
 
-Switches the adaptive mode off for the current cycle, so that a disturbed night (window left open) does not skew RCth or RPth. The integration switches it back on when SmartHRT enters `heating_on`, or at startup if the cycle ended meanwhile. Nothing happens if the adaptive mode was already off; switching it on by hand cancels the pause. Paused instances are stored in the integration options (`learning_paused`).
+Switches the adaptive mode off, so that a disturbed night (window left open) does not skew RCth. The integration switches it back on when the recovery starts if the window contacts of the blueprint are closed (RPth is then learned as usual), else when SmartHRT enters `heating_on`, or at startup if the cycle ended meanwhile. Nothing happens if the adaptive mode was already off; switching it on by hand cancels the pause. Paused instances are stored in the integration options (`learning_paused`).
 
 ### `smarthrt_card.report_heating`
 

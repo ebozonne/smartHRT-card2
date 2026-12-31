@@ -43,7 +43,7 @@ C'est ce que l'automatisation a fait, pas une mesure du radiateur.
 
 ## Contacts de fenêtre (option)
 
-Une fenêtre ouverte plus de 5 minutes (réglable) coupe le chauffage, et la nuit en cours ne compte pas pour l'apprentissage. À la fermeture, le chauffage reprend si la pièce doit être chauffée à ce moment-là.
+Une fenêtre ouverte plus de 5 minutes (réglable) coupe le chauffage, et le refroidissement de cette nuit n'est pas appris (RCth). La relance l'est (RPth), si la fenêtre est refermée avant qu'elle commence. À la fermeture, le chauffage reprend si la pièce doit être chauffée à ce moment-là.
 
 ## Si le bouton change de couleur (mode expert)
 
