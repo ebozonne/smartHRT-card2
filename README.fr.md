@@ -50,6 +50,11 @@
 
 ### SmartHRT Card
 
+**Next : la température d'ici l'heure cible**
+
+* La pièce refroidit (bleu), puis chauffe (rouge), avec la durée de la relance et la part due au vent. SmartHRT calcule, la carte affiche.
+* ⏳ Cet onglet apparaîtra tout seul avec une prochaine version de SmartHRT, pas encore publiée.
+
 **Relances : la pièce était-elle chaude à l'heure ?**
 
 <img src="images/expert-recoveries_fr.png" alt="Erreur de chaque relance (exemple)" width="380">
@@ -62,12 +67,12 @@
 <img src="images/expert-rcth_fr.png" alt="RCth mesuré selon le vent (exemple)" width="380">
 
 * **RCth**, en heures : plus il est grand, plus la pièce garde sa chaleur. Il baisse quand le vent souffle.
-* **L'apprentissage** : chaque nuit, SmartHRT mesure comment la pièce refroidit (un point) et corrige son modèle (la ligne pointillée). Comptez quelques nuits pour qu'il s'ajuste.
-* **🧠** active ou coupe l'apprentissage ; le curseur règle la force de chaque correction.
+* **L'apprentissage** : chaque nuit, SmartHRT mesure comment la pièce refroidit (un point) et corrige son modèle (la ligne, avec ses deux valeurs à 10 et 60 km/h). Comptez quelques nuits pour qu'il s'ajuste.
+* **🧠 Apprend** active ou coupe l'apprentissage (gris = coupé). Le curseur règle la force de chaque correction.
 
 **Et aussi**
 
-* **Bouton thermostat** (administrateurs) : les radiateurs de la pièce, la préchauffe, les contacts de fenêtre.
+* **Automatisation** (administrateurs) : les radiateurs de la pièce, la préchauffe, les contacts de fenêtre.
 
 ### Carte orchestrateur
 
@@ -81,7 +86,7 @@
 <!-- ha-marketplace:exclude-start -->
 ## 📥 Installation
 
-**D'abord SmartHRT**, qui calcule les relances : dans la Marketplace, cherchez **SmartHRT** (dépôt [CorentinBarban/SmartHRT](https://github.com/CorentinBarban/SmartHRT)), version **2.3.0** ou plus récente. Pour un chauffe-eau seul, il est inutile.
+**D'abord SmartHRT**, qui calcule les relances : [ouvrez SmartHRT dans la Marketplace](https://my.home-assistant.io/redirect/marketplace_repository/?owner=CorentinBarban&repository=SmartHRT&category=integration) (dépôt [CorentinBarban/SmartHRT](https://github.com/CorentinBarban/SmartHRT) ; la recherche ne le trouve pas), version **2.3.0** ou plus récente. Pour un chauffe-eau seul, il est inutile.
 
 **Puis la carte, en un clic**, depuis la Marketplace (ex-HACS) de Home Assistant :
 
@@ -111,7 +116,7 @@ Vous aviez **SmartHRT Card 1** (l'ancienne carte) ou le SmartHRT d'origine en YA
 
 1. **SmartHRT** : **Paramètres → Appareils et services → Ajouter une intégration → SmartHRT**, une instance par pièce.
 2. **Carte**, au plus simple : **Paramètres → Tableaux de bord → Ajouter → SmartHRT** les affiche toutes. Ou **Ajouter une carte → SmartHRT Card** sur votre tableau de bord, puis choisissez l'instance.
-3. **Radiateurs** : sur la carte, ⚙ puis le bouton **thermostat**. Choisissez les radiateurs, puis **Créer l'automation**. En attendant, la carte affiche ⚠ *Radiateurs à choisir*.
+3. **Radiateurs** : sur la carte, ⚙ puis **Automatisation**. Choisissez les radiateurs, puis **Créer l'automation**. En attendant, la carte affiche ⚠ *Radiateurs à choisir*.
 4. Facultatif : **🎯 Cible → ⏰ Réveil**, pour que l'heure cible suive votre réveil.
 
 ### 🎬 Prise en main rapide
@@ -192,7 +197,9 @@ Mise à jour de l'heure cible :
 
 ### 🔥 Automation de chauffage
 
-SmartHRT calcule **quand** chauffer ; une automation par pièce commande les radiateurs. Créée depuis la carte (⚙ → bouton **thermostat**), elle coupe à l'heure d'arrêt, chauffe à la relance, et peut préchauffer avant la nuit ou couper si une fenêtre est ouverte.
+SmartHRT calcule **quand** chauffer ; une automation par pièce commande les radiateurs. Créée depuis la carte (⚙ → **Automatisation**), elle coupe à l'heure d'arrêt, chauffe à la relance, et peut préchauffer avant la nuit ou couper si une fenêtre est ouverte.
+
+<img src="images/heating-automation_fr.png" alt="Réglages de l'automatisation de chauffage (exemple)" width="380">
 
 Ses étapes, ses options, et comment écrire la vôtre : [L'automatisation de chauffage](docs/heating-automation.fr.md).
 
@@ -250,8 +257,9 @@ name: 🛁 Salle de bain
 * 🗓️ Réglages de l'orchestrateur un jour à la fois, première semaine type déjà prête, mode en cours affiché d'abord, Soirée jusqu'à 6 h, et la carte SmartHRT à portée de doigt. La date de retour affiche le mode de ce jour-là.
 * 📥 La carte s'installe aussi sans SmartHRT, et dit quoi faire ensuite. ⚠ « SmartHRT à mettre à jour » si sa version est trop ancienne. [Questions fréquentes](docs/faq.fr.md).
 * 💡 En journée, la carte affiche **ON** seulement quand le chauffage est allumé, **En attente** sinon, et **Désactivé** quand SmartHRT est éteint. Votre propre automatisation peut le dire aussi : service `report_heating`.
-* 🎚️ Automatisation de chauffage : le chauffage après la cible et la préchauffe se règlent sur une barre de temps, sans chevauchement possible. Corrigé : avec moins de 35 min entre la cible et l'arrêt, le chauffage se coupait au milieu de la préchauffe.
-* 📈 Mode expert : graphique des relances, l'erreur de chaque nuit.
+* 🎚️ Automatisation de chauffage : un panneau compact, une ligne par réglage. Le chauffage après la cible et la préchauffe se règlent avec − et +, une barre montre la journée, sans chevauchement possible. Corrigé : avec moins de 35 min entre la cible et l'arrêt, le chauffage se coupait au milieu de la préchauffe.
+* 📈 Mode expert : graphique des relances, l'erreur de chaque nuit ; boutons plus grands et nommés, onglets en bas.
+* 🔮 Prêt pour une prochaine version de SmartHRT : température prévue d'ici l'heure cible, et pourquoi la relance part à cette heure-là.
 * 🌍 Corrigé : la première carte d'une page pouvait garder quelques libellés en anglais.
 
 **2.2.0** :

@@ -50,6 +50,11 @@
 
 ### SmartHRT Card
 
+**Next: the temperature until the target hour**
+
+* The room cools down (blue), then heats up (red), with the length of the recovery and the share of the wind. SmartHRT computes, the card displays.
+* ⏳ This tab shows by itself with a coming version of SmartHRT, not released yet.
+
 **Recoveries: was the room warm on time?**
 
 <img src="images/expert-recoveries.png" alt="Error of each recovery (example)" width="380">
@@ -62,12 +67,12 @@
 <img src="images/expert-rcth.png" alt="RCth measured against the wind (example)" width="380">
 
 * **RCth**, in hours: the higher it is, the longer the room keeps its heat. It drops when the wind blows.
-* **Learning**: every night, SmartHRT measures how the room cools down (one point) and corrects its model (the dashed line). Allow a few nights for it to settle.
-* **🧠** turns learning on or off; the slider sets how strong each correction is.
+* **Learning**: every night, SmartHRT measures how the room cools down (one point) and corrects its model (the line, with its two values at 10 and 60 km/h). Allow a few nights for it to settle.
+* **🧠 Learning** turns learning on or off (grey = off). The slider sets how strong each correction is.
 
 **Also**
 
-* **Thermostat button** (administrators): the heaters of the room, the preheat, the window contacts.
+* **Automation** (administrators): the heaters of the room, the preheat, the window contacts.
 
 ### Orchestrator card
 
@@ -81,7 +86,7 @@
 <!-- ha-marketplace:exclude-start -->
 ## 📥 Installation
 
-**SmartHRT first**, as it computes the recoveries: in the Marketplace, search for **SmartHRT** (repository [CorentinBarban/SmartHRT](https://github.com/CorentinBarban/SmartHRT)), version **2.3.0** or later. Not needed for a water heater alone.
+**SmartHRT first**, as it computes the recoveries: [open SmartHRT in the Marketplace](https://my.home-assistant.io/redirect/marketplace_repository/?owner=CorentinBarban&repository=SmartHRT&category=integration) (repository [CorentinBarban/SmartHRT](https://github.com/CorentinBarban/SmartHRT); the search does not find it), version **2.3.0** or later. Not needed for a water heater alone.
 
 **Then the card, in one click**, from the Marketplace (formerly HACS) of Home Assistant:
 
@@ -111,7 +116,7 @@ Did you use **SmartHRT Card 1** (the old card) or the original SmartHRT in YAML?
 
 1. **SmartHRT**: **Settings → Devices & services → Add integration → SmartHRT**, one instance per room.
 2. **Card**, the easy way: **Settings → Dashboards → Add dashboard → SmartHRT** shows them all. Or **Add card → SmartHRT Card** on your dashboard, then choose the instance.
-3. **Heaters**: on the card, ⚙ then the **thermostat** button. Choose the heaters, then **Create the automation**. Until then, the card shows ⚠ *Heaters to choose*.
+3. **Heaters**: on the card, ⚙ then **Automation**. Choose the heaters, then **Create the automation**. Until then, the card shows ⚠ *Heaters to choose*.
 4. Optional: **🎯 Target → ⏰ Alarm**, for the target hour to follow your alarm.
 
 ### 🎬 Quick start
@@ -192,7 +197,9 @@ How the target hour is updated:
 
 ### 🔥 Heating automation
 
-SmartHRT computes **when** to heat; one automation per room drives the heaters. Created from the card (⚙ → **thermostat** button), it stops at the stop hour, heats at the recovery, and can preheat before the night or stop when a window is open.
+SmartHRT computes **when** to heat; one automation per room drives the heaters. Created from the card (⚙ → **Automation**), it stops at the stop hour, heats at the recovery, and can preheat before the night or stop when a window is open.
+
+<img src="images/heating-automation.png" alt="Settings of the heating automation (example)" width="380">
 
 Its steps, its options, and how to write your own: [The heating automation](docs/heating-automation.md).
 
@@ -250,8 +257,9 @@ name: 🛁 Bathroom
 * 🗓️ Settings of the orchestrator one day at a time, first typical week ready to use, the mode in use shown first, evening up to 6 am, and the SmartHRT card one touch away. The return date shows the mode of that day.
 * 📥 The card can also be installed without SmartHRT, and says what to do next. ⚠ "SmartHRT to update" if its version is too old. [FAQ](docs/faq.md).
 * 💡 During the day the card shows **ON** only while heating, **Waiting** otherwise, and **Off** when SmartHRT is off. Your own automation can tell it too: `report_heating` service.
-* 🎚️ Heating automation: the heating after the target and the preheat are set on a time bar, and can no longer overlap. Fixed: with less than 35 min between the target and the stop, the heating stopped in the middle of the preheat.
-* 📈 Expert mode: chart of the recoveries, the error of each night.
+* 🎚️ Heating automation: a compact panel, one line per setting. The heating after the target and the preheat are set with − and +, a bar shows the day, and they can no longer overlap. Fixed: with less than 35 min between the target and the stop, the heating stopped in the middle of the preheat.
+* 📈 Expert mode: chart of the recoveries, the error of each night; larger buttons with their name, tabs at the bottom.
+* 🔮 Ready for a coming version of SmartHRT: temperature expected until the target hour, and why the recovery starts at that time.
 * 🌍 Fixed: the first card of a page could keep a few labels in English.
 
 **2.2.0**:

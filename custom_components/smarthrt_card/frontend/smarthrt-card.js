@@ -77,7 +77,6 @@ const SMARTHRT_EN_FALLBACK = {
   btn_cancel: 'Cancel',
   label_loading: 'Loading…',
   label_no_history: 'No historical data',
-  label_current: 'current',
   label_measured: 'Measured',
   label_model: 'Current model',
   title_details: 'RCth details',
@@ -104,6 +103,7 @@ const SMARTHRT_EN_FALLBACK = {
   stop_recovery: 'Stop',
   stop_recovery_slide: 'Slide to stop the recovery',
   stop_recovery_title: 'Stop the recovery',
+  why_hint: 'Computed by SmartHRT, compared with a calm night (forecast wind: {k} km/h)',
   title_automation: 'Heating automation',
   title_auto_disabled: 'Heating automation disabled: SmartHRT is on but nothing drives the heaters',
   title_auto_still_on: 'SmartHRT is off but its heating automation is still on: stops still apply. Switch SmartHRT on then off to align',
@@ -124,18 +124,30 @@ const SMARTHRT_EN_FALLBACK = {
   editor_auto_boost_preset: 'Thermostat preset: recovery (boost)',
   editor_auto_preheat: 'Learning preheat before the stop hour (recommended)',
   editor_auto_preheat_minutes: 'Preheat duration',
-  editor_auto_bar_hint: 'Drag the two marks. If the hours change later (alarm, evening), the durations are kept and never overlap.',
   editor_auto_fitted: '⚠ The saved durations exceeded the heated period ({w} min). They are shortened here: update the automation to save them.',
-  editor_auto_stop_after_target: 'Heating after the target hour',
-  editor_auto_until_stop: 'until the stop',
   editor_auto_stop_after_target_minutes: 'Heating duration after the target hour',
   editor_auto_main_switch: 'Main heating switch (optional, e.g. season)',
   editor_auto_window_sensors: 'Window contacts (optional)',
   editor_auto_window_delay: 'Open longer than',
   editor_auto_main_switch_state: 'State that allows heating',
   editor_auto_create: 'Create the automation',
+  panel_after: 'Heat after the target hour',
+  panel_after_none: 'no: off at the target hour',
+  panel_after_covered: 'already heated by the preheat',
+  panel_until: 'until {h}',
+  panel_until_stop: 'until the stop hour',
+  panel_pre: 'Preheat before the stop',
+  panel_pre_none: 'no: learning is less accurate',
+  panel_from: 'from {h}, to learn well',
+  panel_off: 'off',
+  panel_preheat: 'preheat',
+  panel_no: 'no',
+  panel_heater_none: 'Choose the heaters',
+  panel_season: 'Only if {n} = {s}',
+  panel_season_none: 'No main heating switch',
+  panel_window: 'open for more than {m} min: heating off',
+  panel_window_none: 'No window contact',
   editor_auto_update: 'Update the automation',
-  editor_auto_exists_edit: 'The heating automation of this room exists: correct it below, then update it.',
   editor_auto_other_choice: 'This dashboard cannot be saved from the card: edit the card (✎) to change this choice.',
   editor_auto_save: 'Save',
   editor_auto_saved: 'Saved',
@@ -148,7 +160,6 @@ const SMARTHRT_EN_FALLBACK = {
   help_auto_heater: 'Switch: on/off. Pilot wire: normal, boost (recovery) and stop options. Thermostat: heat mode on/off (optional presets). Several heaters: +.',
   help_auto_window_sensors: 'Window left open: the heaters stop and learning is paused for the current cycle. Heating resumes when it closes, if the room should be heated.',
   help_auto_preheat: 'Needed for learning: the room is in steady state at the stop hour, so SmartHRT measures a clean night temperature decay (RCth).',
-  help_auto_stop_after_target: 'The time you need (shower, breakfast…); the room then keeps its heat for a while. Mark at the end of the bar: heated until the stop hour.',
   // Upgrade info shown when the card runs without the smarthrt_card integration
   title_info: 'New: alarm link — how to upgrade',
   info_title: 'SmartHRT Card is now an integration',
@@ -169,6 +180,20 @@ const SMARTHRT_EN_FALLBACK = {
   cleanup_step2: 'Reload the page. Your dashboards keep working unchanged.',
   info_link_plugin: 'Open the old plugin in the Marketplace',
   editor_auto_preset_none: '— heat mode on/off only',
+  tab_next: 'Next',
+  title_next: 'Temperature expected until the target hour',
+  next_wind: 'including {w} because of the wind',
+  next_calm: 'of recovery',
+  next_none: 'No recovery planned',
+  next_running: 'target hour, recovery running',
+  next_wait: 'Curve at the next calculation',
+  act_learn: 'Learning',
+  act_auto: 'Automation',
+  act_details: 'Details',
+  relax: 'Learning strength',
+  coef_now: 'with the current wind ({k} km/h)',
+  dur_short: 'short {h}h',
+  dur_long: 'long {h}h',
   // Expert mode: error of each recovery
   title_perf: 'Error of each recovery',
   tab_perf: 'Recoveries',
@@ -178,7 +203,6 @@ const SMARTHRT_EN_FALLBACK = {
   perf_early_at: 'early, setpoint reached at {h}',
   perf_short_at: 'at the target hour',
   perf_ok: 'setpoint reached on time',
-  perf_band: 'band: less than 15 min or 0.5°',
   perf_none: 'No complete recovery in the history',
   // Fixed-duration recovery (water heater...)
   fixed_waiting: 'Waiting',
@@ -320,7 +344,7 @@ class SmartHRTCard extends HTMLElement {
     this._expertData = null; // cached history data
     this._perfData = null; // error of each recovery (null = loading)
     this._perfSel = null; // recovery picked on the chart (default: the last one)
-    this._expertView = 'perf'; // expert chart: 'perf' (recoveries) or 'rcth'
+    this._expertView = 'next'; // expert tab: 'next', 'perf' (recoveries), 'rcth' or 'rpth'
     this._svgId = 'shrt' + Math.random().toString(36).slice(2, 9); // unique SVG ids per card
     this._expertLoading = false;
     this._onMouseMove = (e) => this._onDrag(e);
@@ -1150,8 +1174,8 @@ class SmartHRTCard extends HTMLElement {
       g += `<line x1="${pad.l}" y1="${y.toFixed(1)}" x2="${W - pad.r}" y2="${y.toFixed(1)}" class="${y === zero ? 'ch-axis' : 'ch-grid'}"/>`
         + `<text x="${pad.l - 4}" y="${(y + 3).toFixed(1)}" text-anchor="end" font-size="9" class="ch-text">${label}</text>`;
     }
-    g += `<text x="${pad.l}" y="${pad.t - 5}" font-size="9" font-weight="600" class="ch-title">▲ ${this._tr('perf_early')}</text>`
-      + `<text x="${pad.l}" y="${H - pad.b + 11}" font-size="9" font-weight="600" class="ch-title">▼ ${this._tr('perf_short')}</text>`;
+    g += `<text x="${pad.l}" y="${pad.t - 5}" font-size="9" font-weight="600" class="ch-title">▲${W < 190 ? '' : ` ${this._tr('perf_early')}`}</text>`
+      + `<text x="${pad.l}" y="${H - pad.b + 11}" font-size="9" font-weight="600" class="ch-title">▼${W < 190 ? '' : ` ${this._tr('perf_short')}`}</text>`;
     const slot = (W - pad.l - pad.r) / Math.max(all.length, 1);
     const every = Math.ceil(all.length / Math.max(1, Math.floor((W - pad.l - pad.r) / 42))); // readable day labels
     all.forEach((r, i) => {
@@ -1159,7 +1183,7 @@ class SmartHRTCard extends HTMLElement {
       const op = (0.35 + 0.6 * (i + 1) / all.length).toFixed(2); // older = paler
       g += `<line x1="${x}" y1="${zero}" x2="${x}" y2="${y}" class="ch-stem"/>`
         + `<circle cx="${x}" cy="${y}" r="${r === sel ? 5 : 3.5}" class="ch-dot${r === sel ? ' sel' : ''}" opacity="${r === sel ? 1 : op}"/>`;
-      if ((all.length - 1 - i) % every === 0) g += `<text x="${x}" y="${H - 3}" text-anchor="middle" font-size="9" class="ch-text">${day(r.target)}</text>`;
+      if ((all.length - 1 - i) % every === 0) g += `<text x="${Math.min(x, W - 16)}" y="${H - 3}" text-anchor="middle" font-size="9" class="ch-text">${day(r.target)}</text>`;
       // Whole column = touch target
       g += `<rect x="${(pad.l + slot * i).toFixed(1)}" y="0" width="${slot.toFixed(1)}" height="${H}" class="ch-hit" data-t="${r.t}"><title>${day(r.target)} — ${value(r)} ${comment(r)}</title></rect>`;
     });
@@ -1167,156 +1191,123 @@ class SmartHRTCard extends HTMLElement {
     return { last, chart: `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${this._tr('title_perf')}">${g}</svg>` };
   }
 
-  /** Values by duration published by SmartHRT, or null: {coef, v: [[low/short, low/long], [high/short, high/long]], hours, points}. */
+  /** Values by duration published by SmartHRT, or null: {v: [[low/short, low/long], [high/short, high/long]], hours, points}. */
   _byDuration(coef) {
     const a = this._hass?.states[this._devIndex()?.[`sensor/${coef}_sensor`]]?.attributes;
-    return Array.isArray(a?.by_duration) ? { coef, v: a.by_duration, hours: a.by_duration_hours, points: a.by_duration_points || [] } : null;
+    return Array.isArray(a?.by_duration) ? { v: a.by_duration, hours: a.by_duration_hours, points: a.by_duration_points || [] } : null;
   }
-  /** Coefficient against the wind: one line per duration, each measure in the color of the nearest duration. */
-  _durationChart({ coef, v, hours, points }, W, H) {
-    const pad = { t: 8, r: 8, b: 16, l: 28 }, unit = coef === 'rcth' ? 'h' : '°C';
-    const uMax = Math.max(65, ...points.map((p) => p.u)) * 1.05, max = Math.max(...v.flat(), ...points.map((p) => p.v)) * 1.15;
-    const px = (u) => (pad.l + u / uMax * (W - pad.l - pad.r)).toFixed(1), py = (y) => (H - pad.b - y / max * (H - pad.t - pad.b)).toFixed(1);
-    const mag = 10 ** Math.floor(Math.log10(max / 4)), step = Math.ceil(max / 4 / mag) * mag;
-    let g = '';
-    for (let y = 0; y <= max; y += step) g += `<line x1="${pad.l}" y1="${py(y)}" x2="${W - pad.r}" y2="${py(y)}" class="${y ? 'ch-grid' : 'ch-axis'}"/><text x="${pad.l - 4}" y="${+py(y) + 3}" text-anchor="end" font-size="9" class="ch-text">${+y.toFixed(1)}</text>`;
-    for (let u = 0; u <= uMax; u += 10) g += `<text x="${px(u)}" y="${H - 2}" text-anchor="middle" font-size="9" class="ch-text">${u}</text>`;
-    const side = (h) => (h < (hours[0] + hours[1]) / 2 ? 'ch-short' : 'ch-long');
-    ['ch-long', 'ch-short'].forEach((c, i) => {
-      const [lw, hw] = v.map((row) => row[1 - i]);
-      g += `<polyline points="${[[0, lw], [10, lw], [60, hw], [uMax, hw]].map(([u, y]) => `${px(u)},${py(y)}`).join(' ')}" class="ch-dur ${c}"/>`;
+
+  _modelName() {
+    return this._hass?.states[this._devIndex()?.['sensor/rcth_sensor']]?.attributes?.recovery_model;
+  }
+
+  /** What one tab shows: { last: headline, chart: svg }. */
+  _expertFace(view, W, H) {
+    return view === 'next' ? this._nextFace(W, H) : view === 'perf' ? this._perfFace(W, H) : this._windFace(view, W, H);
+  }
+
+  /** Temperature expected until the target hour, computed by SmartHRT ([[unix seconds, °C]]). */
+  _nextFace(W, H) {
+    const lang = this._getHaLang(), now = Date.now();
+    const f = this._eattr('number_setpoint', 'unit_of_measurement') === '°F';
+    const nf = new Intl.NumberFormat(lang, { maximumFractionDigits: 1 }), deg = (v) => `${nf.format(v)}°`;
+    const hm = (t) => new Intl.DateTimeFormat(lang, { hour: '2-digit', minute: '2-digit', hour12: false }).format(t);
+    const pts = (this._eattr('sensor_relay', 'curve') || []).map(([t, c]) => ({ t: t * 1000, v: f ? c * 1.8 + 32 : c }));
+    const { total, wind, text } = this._recoveryWhy();
+    const ready = pts.length > 1 && pts[pts.length - 1].t > now;
+    const running = ['recovery', 'heating_process'].includes(this._estate('sensor_state')), end = Date.parse(this._estate('sensor_target'));
+    const hint = wind >= 5 ? this._tr('why_hint').replace('{k}', this._eattr('sensor_relay', 'wind_kmh')) : '';
+    const last = ready && total >= 5
+      ? `<span title="${hint}"><strong>${text(total)}</strong> <small>${this._tr(wind >= 5 ? 'next_wind' : 'next_calm').replace('{w}', text(wind))}</small></span>`
+      : running && !isNaN(end) ? `<strong>${hm(end)}</strong> <small>${this._tr('next_running')}</small>`
+      : `<strong>—</strong> <small>${this._tr(!ready && total >= 5 ? 'next_wait' : 'next_none')}</small>`;
+    if (!ready) return { last, chart: '' };
+
+    const pad = { t: 22, r: 12, b: 18, l: 12 }, t0 = pts[0].t, t1 = pts[pts.length - 1].t;
+    const lo = Math.min(...pts.map((p) => p.v)), hi = Math.max(lo + 1, ...pts.map((p) => p.v));
+    const px = (t) => pad.l + (t - t0) / (t1 - t0) * (W - pad.l - pad.r), py = (v) => pad.t + (hi - v) / (hi - lo) * (H - pad.t - pad.b - 18);
+    const at = (t) => { const i = Math.max(1, pts.findIndex((p) => p.t >= t)), a = pts[i - 1], b = pts[i]; return a.v + (b.v - a.v) * (t - a.t) / (b.t - a.t); };
+    const line = (p) => p.map((q, i) => `${i ? 'L' : 'M'}${px(q.t).toFixed(1)},${py(q.v).toFixed(1)}`).join('');
+    const inside = (t) => t >= t0 && t <= t1;
+    const relay = Date.parse(this._estate('sensor_relay')), target = Date.parse(this._estate('sensor_target'));
+    const heat = total >= 5 && inside(relay) && inside(target) && relay < target;
+    const mark = (t, c) => `<circle cx="${px(t).toFixed(1)}" cy="${py(at(t)).toFixed(1)}" r="4" class="nx-dot ${c}"/>`;
+    const label = (x, y, anchor, s, c = 'ch-text') => `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="${anchor}" font-size="11" class="${c}">${s}</text>`;
+    let g = `<path d="${line(pts)}L${px(t1).toFixed(1)},${H - pad.b}L${px(t0).toFixed(1)},${H - pad.b}Z" class="nx-area"/><path d="${line(pts)}" class="nx-line"/>`;
+    if (heat) {
+      const warm = [{ t: relay, v: at(relay) }, ...pts.filter((p) => p.t > relay && p.t < target), { t: target, v: at(target) }];
+      const end = Math.min(px(target), W - 15); // hours never on top of each other
+      g += `<path d="${line(warm)}" class="nx-line heat"/>${mark(relay, 'heat')}${mark(target, '')}`
+        + label(px(relay), py(at(relay)) + 16, 'middle', deg(at(relay)), 'ch-title') + label(px(target), py(at(target)) - 9, 'middle', deg(at(target)), 'ch-title')
+        + label(Math.min(px(relay), end - 34), H - 4, 'middle', hm(relay)) + label(end, H - 4, 'middle', hm(target));
+    }
+    const here = Math.max(now, t0);
+    g += `<circle cx="${px(here).toFixed(1)}" cy="${py(at(here)).toFixed(1)}" r="4.5" class="nx-now"/>`;
+    if (!heat || px(relay) - px(here) > 60) g += label(Math.max(2, px(here) - 6), py(at(here)) - 9, 'start', deg(at(here)), 'ch-title');
+    if (!heat || px(relay) > 80) g += label(2, H - 4, 'start', hm(t0));
+    pts.forEach((p, i) => {
+      const x = px(p.t), next = pts[i + 1];
+      if (next) g += `<rect x="${x.toFixed(1)}" y="0" width="${(px(next.t) - x).toFixed(1)}" height="${H}" fill="transparent"><title>${hm(p.t)} · ${deg(p.v)}</title></rect>`;
     });
-    const day = new Intl.DateTimeFormat(this._getHaLang(), { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    return { last, chart: `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${this._tr('title_next')}">${g}</svg>` };
+  }
+
+  /** RCth or RPth against the wind: what is learned (lines, squares at 10 and 60 km/h) and measured (dots). */
+  _windFace(coef, W, H) {
+    const lang = this._getHaLang(), unit = coef === 'rcth' ? 'h' : '°C', grid = this._byDuration(coef);
+    const num = new Intl.NumberFormat(lang, { maximumFractionDigits: 1 });
+    const day = new Intl.DateTimeFormat(lang, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    const lines = grid
+      ? ['dur_long', 'dur_short'].map((key, i) => ({ c: i ? 'ch-short' : 'ch-long', y: grid.v.map((row) => row[1 - i]), label: this._tr(key).replace('{h}', num.format(grid.hours[1 - i])) }))
+      : [{ c: 'ch-long', y: [parseFloat(this._estate('number_rcth_lw')) || 2, parseFloat(this._estate('number_rcth_hw')) || 1.2] }];
     const signed = (e) => `${e > 0 ? '+' : ''}${e.toFixed(1)}°C`;
-    points.forEach((p, i) => {
-      g += `<circle cx="${px(p.u)}" cy="${py(p.v)}" r="${i === points.length - 1 ? 5 : 4}" class="ch-pt ${side(p.h)}" opacity="${(0.35 + 0.6 * (i + 1) / points.length).toFixed(2)}"><title>${day.format(new Date(p.t * 1000))} — ${p.h.toFixed(1)} h, ${p.u.toFixed(0)} km/h → ${p.v.toFixed(0)} ${unit}\n${this._tr('dur_now')} ${signed(p.now)}, ${this._tr('dur_new')} ${signed(p.dur)}</title></circle>`;
-    });
-    g += `<text x="${W - pad.r - 2}" y="${H - pad.b - 4}" text-anchor="end" font-size="9" font-weight="600" class="ch-title">Uwind (km/h)</text>`
-      + `<text x="${pad.l + 4}" y="${pad.t + 9}" font-size="9" font-weight="600" class="ch-title">${coef === 'rcth' ? 'RCth (h)' : 'RPth (°C)'}</text>`;
-    return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="display:block;max-width:100%">${g}</svg>`;
-  }
-  /** Values of the two lines, and mean error of both models on the same cycles. */
-  _durationLegend({ v, hours, points }) {
-    const row = (c, i) => `<span class="${c}"><i></i>${hours[i]} h</span><span>${v[0][i].toFixed(1)}</span><span>${v[1][i].toFixed(1)}</span>`;
-    const mean = (k) => (points.reduce((s, p) => s + Math.abs(p[k]), 0) / points.length).toFixed(2);
-    return `<div class="dur-row"><span></span><span class="h">U=10</span><span class="h">U=60</span>${row('ch-short', 0)}${row('ch-long', 1)}</div>`
-      + `<div class="rcth-legend">${points.length ? `${this._tr('dur_error')} (${points.length}) : ${this._tr('dur_now')} ${mean('now')}°C · ${this._tr('dur_new')} ${mean('dur')}°C` : this._tr('label_no_history')}</div>`;
+    const middle = grid ? (grid.hours[0] + grid.hours[1]) / 2 : 0;
+    const dots = grid
+      ? grid.points.map((p, i, all) => ({ u: p.u, v: p.v, c: p.h < middle ? 'ch-short' : 'ch-long', op: 0.35 + 0.6 * (i + 1) / all.length,
+        text: `${day.format(new Date(p.t * 1000))} · ${p.h.toFixed(1)} h, ${p.u.toFixed(0)} km/h → ${p.v.toFixed(0)} ${unit}\n${this._tr('dur_now')} ${signed(p.now)}, ${this._tr('dur_new')} ${signed(p.dur)}` }))
+      : (this._expertData || []).map((p) => ({ u: p.u, v: p.rc, c: 'ch-long', op: 0.9 - 0.7 * Math.min(1, Math.max(0, (Date.now() - p.t) / 86400000) / this._config.history_days),
+        text: `${this._tr('label_measured')} ${day.format(new Date(p.t))} · ${p.u.toFixed(1)} km/h → ${p.rc.toFixed(1)} h` }));
+
+    // Now: 4h-average wind (what the model interpolates with), else the instantaneous wind
+    const windNow = parseFloat(this._estate('sensor_uwind_avg')) || parseFloat(this._estate('sensor_uwind')) || null;
+    const valueNow = parseFloat(this._hass?.states[this._devIndex()?.[`sensor/${coef}_sensor`]]?.state ?? (coef === 'rcth' ? this._estate('sensor_rcth') : null)) || null;
+    const mean = (k) => (grid.points.reduce((s, p) => s + Math.abs(p[k]), 0) / grid.points.length).toFixed(2);
+    const tip = grid?.points.length ? `${this._tr('dur_error')} (${grid.points.length}) : ${this._tr('dur_now')} ${mean('now')}°C · ${this._tr('dur_new')} ${mean('dur')}°C` : '';
+    const last = `<span title="${tip}"><strong>${valueNow === null ? '—' : `${num.format(valueNow)} ${unit}`}</strong> <small>${windNow === null ? '' : this._tr('coef_now').replace('{k}', num.format(Math.round(windNow)))}</small></span>`;
+
+    const pad = { t: 14, r: 8, b: 18, l: 34 };
+    const uMax = Math.max(65, windNow || 0, ...dots.map((p) => p.u)) * 1.05, max = Math.max(valueNow || 0, ...lines.flatMap((l) => l.y), ...dots.map((p) => p.v)) * 1.1;
+    const px = (u) => (pad.l + u / uMax * (W - pad.l - pad.r)).toFixed(1), py = (y) => (H - pad.b - y / max * (H - pad.t - pad.b)).toFixed(1);
+    const mag = 10 ** Math.floor(Math.log10(max / 3)), step = Math.ceil(max / 3 / mag) * mag;
+    let g = '';
+    for (let y = 0; y <= max; y += step) g += `<line x1="${pad.l}" y1="${py(y)}" x2="${W - pad.r}" y2="${py(y)}" class="${y ? 'ch-grid' : 'ch-axis'}"/><text x="${pad.l - 5}" y="${+py(y) + 3}" text-anchor="end" font-size="10" class="ch-text">${num.format(y)}${y + step > max ? ` ${unit}` : ''}</text>`;
+    for (const [u, s] of [[0, '0'], [10, '10'], [60, '60 km/h']]) g += `<text x="${px(u)}" y="${H - 4}" text-anchor="middle" font-size="10" class="ch-text">${s}</text>`;
+    // Lines on top of each other: the second one is dashed, both colours stay visible
+    const same = lines.length > 1 && lines[0].y.every((v, i) => Math.abs(py(v) - py(lines[1].y[i])) < 2);
+    for (const { c, y } of lines) g += `<polyline points="${[[0, y[0]], [10, y[0]], [60, y[1]], [uMax, y[1]]].map(([u, v]) => `${px(u)},${py(v)}`).join(' ')}" class="ch-dur ${c}"${same && c === 'ch-short' ? ' stroke-dasharray="8 8"' : ''}/>`;
+    dots.forEach((p, i) => { g += `<circle cx="${px(p.u)}" cy="${py(p.v)}" r="${i === dots.length - 1 ? 5 : 4}" class="ch-pt ${p.c}" opacity="${p.op.toFixed(2)}"><title>${p.text}</title></circle>`; });
+    for (const { c, y } of lines) {
+      [10, 60].forEach((u, i) => { g += `<rect x="${px(u) - 3.5}" y="${py(y[i]) - 3.5}" width="7" height="7" class="ch-pivot ${c}"><title>${u} km/h → ${num.format(y[i])} ${unit}</title></rect>`; });
+    }
+    if (!grid && windNow !== null && valueNow !== null) g += `<circle cx="${px(windNow)}" cy="${py(valueNow)}" r="6" class="ch-model"><title>${this._tr('label_model')} · ${windNow.toFixed(1)} km/h → ${valueNow.toFixed(1)} ${unit}</title></circle>`;
+    // Name of each line on the line itself: the upper one above, the lower one below
+    // (equal values: first one above), never on the axis
+    const upper = lines.reduce((a, l) => (l.y[1] > a.y[1] ? l : a));
+    lines.forEach((l) => { const { c, y, label } = l, v = +py(y[1]); if (label) g += `<text x="${W - pad.r}" y="${l === upper ? v - 7 : Math.min(v + 15, H - pad.b - 2)}" text-anchor="end" font-size="11" class="ch-name ${c}">${label}</text>`; });
+    if (!dots.length) g += `<text x="${pad.l + 6}" y="${H - pad.b - 6}" font-size="10" class="ch-text">${this._tr(this._expertLoading && !grid ? 'label_loading' : 'label_no_history')}</text>`;
+    return { last, chart: `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${coef === 'rcth' ? 'RCth' : 'RPth'}">${g}</svg>` };
   }
 
   // ── Expert face render ───────────────────────────────────────────────
   _renderExpert() {
-    // Chart colors follow the HA theme through CSS variables (classes .ch-* below),
-    // never values guessed in JS.
+    // Tabs that this SmartHRT can fill
+    const tabs = [
+      ...(Array.isArray(this._eattr('sensor_relay', 'curve')) ? [['next', this._tr('tab_next'), this._tr('title_next')]] : []),
+      ['perf', this._tr('tab_perf'), this._tr('title_perf')], ['rcth', 'RCth', ''],
+      ...(this._byDuration('rpth') ? [['rpth', 'RPth', '']] : []),
+    ];
+    const view = tabs.some(([v]) => v === this._expertView) ? this._expertView : tabs[0][0];
 
-    const rcthLW   = parseFloat(this._estate('number_rcth_lw')) || 2.0;
-    const relaxVal = parseFloat(this._estate('number_relax'));
-    const rcthHW = parseFloat(this._estate('number_rcth_hw')) || 1.2;
-    // Current point uses the 4h-average wind (what the model interpolates RCth with);
-    // falls back to the instantaneous wind if the average sensor is missing.
-    const uwindNow = parseFloat(this._estate('sensor_uwind_avg'))
-                  || parseFloat(this._estate('sensor_uwind')) || null;
-    const rcthNow  = parseFloat(this._estate('sensor_rcth'))  || null;
-    // Model by wind and duration (trial version of SmartHRT): short and long, one color each
-    const grid = this._byDuration(this._expertView === 'rpth' ? 'rpth' : 'rcth');
-
-    // Build SVG chart — width measured from actual card width
-    const cardEl = this.shadowRoot.querySelector('ha-card') || this.shadowRoot.querySelector('.exp-inner');
-    const measuredW = cardEl ? Math.floor(cardEl.getBoundingClientRect().width) - 20 : 260;
-    const W = Math.max(200, measuredW); // fallback 260 if not yet laid out
-    const H = 165;
-    // Compact: axis titles are drawn inside the plot (x at the right end, y at the top),
-    // so the bottom/left margins only hold the tick labels.
-    const pad = { t: 8, r: 8, b: 16, l: 28 };
-    const cW = W - pad.l - pad.r;
-    const cH = H - pad.t - pad.b;
-
-    // Data range
-    const pairs = this._expertData || [];
-    const allU  = [0, 10, 60, ...pairs.map(p => p.u)];
-    const allRC = [rcthLW, rcthHW, ...pairs.map(p => p.rc)];
-    if (uwindNow !== null) allU.push(uwindNow);
-    if (rcthNow  !== null) allRC.push(rcthNow);
-
-    const uMin = 0, uMax = Math.max(65, ...allU) * 1.05;
-    const rcMin = 0, rcMax = Math.max(...allRC) * 1.15;
-
-    const px = (u)  => pad.l + (u  - uMin)  / (uMax  - uMin)  * cW;
-    const py = (rc) => pad.t + cH - (rc - rcMin) / (rcMax - rcMin) * cH;
-
-    // Grid lines (horizontal) — max 5 labels
-    let gridLines = '';
-    const rcStepRaw = rcMax / 4;
-    const rcMag = Math.pow(10, Math.floor(Math.log10(rcStepRaw)));
-    const rcStep = Math.ceil(rcStepRaw / rcMag) * rcMag;
-    for (let v = 0; v <= rcMax * 1.01; v = Math.round((v + rcStep) * 100) / 100) {
-      const y = py(v);
-      gridLines += `<line x1="${pad.l}" y1="${y.toFixed(1)}" x2="${W-pad.r}" y2="${y.toFixed(1)}" class="ch-grid"/>`;
-      gridLines += `<text x="${(pad.l-4).toFixed(1)}" y="${(y+4).toFixed(1)}" text-anchor="end" font-size="9" class="ch-text">${v % 1 === 0 ? v.toFixed(0) : v.toFixed(1)}</text>`;
-    }
-
-    // Grid lines (vertical) — step 10 km/h
-    for (let u = 0; u <= uMax; u += 10) {
-      const x = px(u);
-      gridLines += `<line x1="${x.toFixed(1)}" y1="${pad.t}" x2="${x.toFixed(1)}" y2="${H-pad.b}" class="ch-grid"/>`;
-      gridLines += `<text x="${x.toFixed(1)}" y="${(H-pad.b+14).toFixed(1)}" text-anchor="middle" font-size="9" class="ch-text">${u}</text>`;
-    }
-
-    // Reference curve as used by the integration (interpolate_for_wind, ADR-007):
-    // flat at rcthLW below WIND_LOW (10 km/h), linear 10→60, flat at rcthHW above WIND_HIGH (60 km/h).
-    const refPts = [[0, rcthLW], [10, rcthLW], [60, rcthHW], [uMax, rcthHW]]
-      .map(([u, rc]) => `${px(u).toFixed(1)},${py(rc).toFixed(1)}`).join(' ');
-    const regLine = `<polyline points="${refPts}" class="ch-ref"/>`;
-
-    // Full scatter: filled dots = measured RCth (rcth_calculated), one per learning night.
-    // Opacity fades with the age in days over the history window; latest gets a rim in the card background color.
-    let dots = '';
-    if (pairs.length > 0) {
-      const fmt = new Intl.DateTimeFormat(this._getHaLang(), { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
-      const nowMs = Date.now();
-      const spanDays = this._config.history_days;
-      dots = pairs.map((p, i) => {
-        const isLast = i === pairs.length - 1;
-        const ageDays = Math.max(0, (nowMs - p.t) / 86400000);
-        const op = (0.9 - 0.7 * Math.min(1, ageDays / spanDays)).toFixed(2); // 0.9 today → 0.2 at window end
-        return `<circle cx="${px(p.u).toFixed(1)}" cy="${py(p.rc).toFixed(1)}" r="${isLast ? 4.5 : 3.5}" class="ch-dot${isLast ? ' last' : ''}" opacity="${op}"><title>${this._tr('label_measured')} ${fmt.format(new Date(p.t))} — ${p.u.toFixed(1)} km/h → ${p.rc.toFixed(1)} h</title></circle>`;
-      }).join('');
-    }
-
-    // Current MODEL point (hollow ring): interpolated RCth at the current 4h-average wind.
-    // It lies on the reference curve, unlike measured points.
-    let curDot = '';
-    if (uwindNow !== null && rcthNow !== null) {
-      curDot = `<circle cx="${px(uwindNow).toFixed(1)}" cy="${py(rcthNow).toFixed(1)}" r="5" class="ch-model"><title>${this._tr('label_model')} — ${uwindNow.toFixed(1)} km/h → ${rcthNow.toFixed(1)} h</title></circle>`;
-    }
-
-    // Axes labels
-    const axisLabels = `
-      <text x="${(W - pad.r - 2).toFixed(1)}" y="${(H - pad.b - 4).toFixed(1)}" text-anchor="end" font-size="9" font-weight="600" class="ch-title">Uwind (km/h)</text>
-      <text x="${(pad.l + 4).toFixed(1)}" y="${(pad.t + 9).toFixed(1)}" text-anchor="start" font-size="9" font-weight="600" class="ch-title">RCth (h)</text>`;
-
-    // Status
-    const statusText = this._expertLoading
-      ? `<text x="${W/2}" y="${H/2}" text-anchor="middle" font-size="11" class="ch-text">${this._tr('label_loading')}</text>`
-      : (pairs.length === 0 && !this._expertLoading
-        ? `<text x="${W/2}" y="${(H/2+10).toFixed(1)}" text-anchor="middle" font-size="10" class="ch-text">${this._tr('label_no_history')}</text>`
-        : '');
-
-    const chart = grid ? this._durationChart(grid, W, H) : `
-      <svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="display:block; overflow:visible; max-width:100%;">
-        ${gridLines}
-        <line x1="${pad.l}" y1="${pad.t}" x2="${pad.l}" y2="${H-pad.b}" class="ch-axis"/>
-        <line x1="${pad.l}" y1="${H-pad.b}" x2="${W-pad.r}" y2="${H-pad.b}" class="ch-axis"/>
-        ${regLine}
-        ${dots}
-        ${curDot}
-        ${axisLabels}
-        ${statusText}
-      </svg>`;
-
-    const nPts = pairs.length;
-    const perf = this._expertView === 'perf' ? this._perfFace(W, Math.min(175, Math.max(110, (this._frontHeight || 283) - 142))) : null;
-
-    // Read adaptive switch state
     const adaptiveOn = this._estate('switch_adaptive') === 'on';
     // SmartHRT on/off and its heating automation out of step:
     // on + automation off = nothing drives the heaters (red, blinking);
@@ -1324,158 +1315,125 @@ class SmartHRTCard extends HTMLElement {
     const autoId = this._linkedAutomation();
     const autoState = autoId ? this._hass.states[autoId]?.state : undefined;
     const smartState = this._estate('switch_enabled');
-    const autoOff = smartState === 'on' && autoState === 'off';
-    const autoStillOn = smartState === 'off' && autoState === 'on';
-    const relaxDisabled = !adaptiveOn;
+    const [autoClass, autoIcon, autoTitle] = smartState === 'on' && autoState === 'off' ? ['auto-off', 'mdi:robot-off', 'title_auto_disabled']
+      : smartState === 'off' && autoState === 'on' ? ['auto-on', 'mdi:robot-confused', 'title_auto_still_on'] : ['', 'mdi:robot', 'title_automation'];
+    // Learning strength: only the usual model of SmartHRT uses it
+    const relaxVal = parseFloat(this._estate('number_relax'));
+    const relax = view === 'rcth' && !this._byDuration('rcth') && this._modelName() !== 'kalman' && !isNaN(relaxVal);
 
     this.shadowRoot.innerHTML = `
       <style>
         :host { display: block; container-type: inline-size; }
         ha-card { display: block; }
-        /* Same height as front face — fixed by card-inner matching front padding */
-        .exp-inner {
-          padding: 6px 10px 10px; position: relative;
-          color: var(--primary-text-color);
-          box-sizing: border-box;
-        }
-        .exp-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+        /* Same height as the front face */
+        .exp-inner { padding: 2px 10px 0; color: var(--primary-text-color); box-sizing: border-box; display: flex; flex-direction: column; }
+        .exp-header { display: flex; align-items: center; flex-shrink: 0; }
+        .exp-back { width: 36px; height: 36px; margin-left: -6px; padding: 0; border: none; background: none; color: var(--secondary-text-color); cursor: pointer; }
         .exp-title { font-size: 0.75em; font-weight: 700; text-transform: uppercase; color: var(--secondary-text-color); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; min-width: 0; }
-        .exp-meta  { display: flex; gap: 8px; align-items: center; flex-shrink: 0; }
-        .btn-expert { background: none; border: none; cursor: pointer; font-size: 1.4em; color: var(--primary-color); opacity: 0.9; padding: 2px; line-height: 1; }
-        .btn-expert:hover { opacity: 1; }
-        .btn-detail { background: none; border: none; cursor: pointer; font-size: 1.1em; opacity: 0.6; padding: 2px; line-height: 1; }
-        .btn-detail:hover { opacity: 1; }
-        .btn-detail.auto-off { opacity: 1; color: var(--error-color, #db4437); animation: smarthrt-blink 1s steps(2, start) infinite; }
+        /* Push buttons: same look as the lock of the front face */
+        .exp-acts { display: flex; gap: 6px; flex-shrink: 0; }
+        .exp-acts button { flex: 1 1 0; min-width: 0; height: 42px; padding: 0 2px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border: 1px solid var(--divider-color); border-radius: 10px; background: var(--secondary-background-color); box-shadow: inset 0 1px 1px rgba(255,255,255,0.08), inset 0 -1px 1px rgba(0,0,0,0.15); color: var(--secondary-text-color); font: inherit; cursor: pointer; }
+        .exp-acts span { max-width: 100%; font-size: 0.72em; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .exp-acts i { font-style: normal; line-height: 1; }
+        .exp-acts ha-icon { --mdc-icon-size: 18px; flex-shrink: 0; }
+        .exp-acts .off i, .exp-acts .grey i { filter: grayscale(1); opacity: 0.7; }
+        .exp-acts .off { background: transparent; box-shadow: none; }
+        .exp-acts .off span { opacity: 0.6; }
+        .exp-acts .auto-off { color: var(--error-color, #db4437); } .exp-acts .auto-off ha-icon { animation: smarthrt-blink 1s steps(2, start) infinite; }
         @keyframes smarthrt-blink { to { visibility: hidden; } }
-        .btn-detail.auto-on { opacity: 1; color: var(--warning-color, #ff9800); }
-        /* Relaxation row — full width, no overflow */
-        .relax-row { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; width: 100%; box-sizing: border-box; min-width: 0; }
-        .relax-brain { background: none; border: none; cursor: pointer; font-size: 1.2em; padding: 0; line-height: 1; flex-shrink: 0; }
+        .exp-acts .auto-on { color: var(--warning-color, #ff9800); }
+        .exp-last { line-height: 1.25; margin: 6px 2px 2px; flex-shrink: 0; }
+        .exp-last small { font-size: 0.75em; color: var(--secondary-text-color); }
+        .exp-last strong { font-size: 1.4em; font-weight: 400; }
+        .relax-row { display: flex; align-items: center; gap: 6px; flex-shrink: 0; font-size: 0.72em; color: var(--secondary-text-color); }
         .relax-slider { flex: 1; min-width: 0; accent-color: var(--primary-color); cursor: pointer; }
         .relax-slider:disabled { opacity: 0.3; cursor: default; }
-        .relax-val { font-size: 0.85em; font-weight: 500; min-width: 2.2em; text-align: right; flex-shrink: 0; }
-        .relax-val.dimmed { opacity: 0.35; }
-        /* Chart — full width, no overflow */
-        .chart-wrap { width: 100%; box-sizing: border-box; overflow: hidden; flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; }
-        .chart-wrap svg { display: block; max-width: 100%; }
-        .rcth-values { display: flex; gap: 8px; justify-content: center; margin-top: 4px; font-size: 0.7em; color: var(--secondary-text-color); flex-wrap: wrap; }
-        .rcth-val { text-align: center; }
-        .rcth-val strong { display: block; font-size: 1.25em; font-weight: 400; color: var(--primary-text-color); }
-        .exp-tabs { display: flex; flex-shrink: 0; margin: 0 6px; border: 1px solid var(--divider-color); border-radius: 14px; overflow: hidden; }
-        .exp-tabs button { border: none; background: transparent; color: var(--secondary-text-color); font: inherit; font-size: 0.75em; padding: 6px 9px; cursor: pointer; }
-        .exp-tabs button.on { background: var(--primary-color); color: var(--text-primary-color, white); }
-        .perf-last { line-height: 1.25; margin-bottom: 2px; }
-        .perf-last small { font-size: 0.72em; color: var(--secondary-text-color); }
-        .perf-last strong { font-size: 1.4em; font-weight: 400; }
+        .chart-wrap { flex: 1; min-height: ${this._frontHeight ? 0 : 165}px; overflow: hidden; }
+        .chart-wrap svg { display: block; }
+        /* Tabs: at the bottom, edge to edge */
+        .exp-tabs { display: flex; flex-shrink: 0; margin: 2px -10px 0; border-top: 1px solid var(--divider-color); }
+        .exp-tabs button { flex: 1 1 auto; min-width: 0; height: 36px; padding: 0 4px; border: none; border-top: 2px solid transparent; margin-top: -1px; background: none; color: var(--secondary-text-color); font: inherit; font-size: 0.85em; white-space: nowrap; cursor: pointer; }
+        .exp-tabs button.on { color: var(--primary-color); border-top-color: var(--primary-color); }
         /* Chart: HA theme variables only (readable in light and dark themes) */
         .ch-grid  { stroke: var(--divider-color); stroke-width: 1; }
         .ch-axis  { stroke: var(--secondary-text-color); stroke-width: 1; opacity: 0.5; }
         .ch-text  { fill: var(--secondary-text-color); }
         .ch-title { fill: var(--primary-text-color); }
-        .ch-ref   { fill: none; stroke: var(--primary-color); stroke-width: 1.5; stroke-dasharray: 4,3; opacity: 0.8; }
         .ch-dot   { fill: var(--primary-color); stroke: none; }
         .ch-band  { fill: var(--success-color, #43a047); opacity: 0.16; }
         .ch-stem  { stroke: var(--primary-color); stroke-width: 2; opacity: 0.45; }
         .ch-dot.sel { stroke: var(--primary-text-color); stroke-width: 1.5; }
         .ch-hit   { fill: transparent; cursor: pointer; }
-        .ch-dot.last { stroke: var(--card-background-color, var(--ha-card-background, transparent)); stroke-width: 1; }
         .ch-short { --c: #eb6834; } .ch-long { --c: var(--primary-color); }
         .ch-dur { fill: none; stroke: var(--c); stroke-width: 2; }
-        .ch-pt { fill: var(--c); stroke: var(--card-background-color, var(--ha-card-background, transparent)); stroke-width: 1; }
-        .dur-row { display: grid; grid-template-columns: auto auto auto; gap: 0 14px; justify-content: center; font-size: 0.7em; color: var(--primary-text-color); margin-top: 4px; }
-        .dur-row span:not(:nth-child(3n+1)) { text-align: right; }
-        .dur-row i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--c); margin-right: 5px; }
-        .dur-row .h { color: var(--secondary-text-color); }
-        .ch-model { fill: none; stroke: var(--primary-color); stroke-width: 2; opacity: 0.95; }
-        .rcth-legend { text-align: center; font-size: 0.62em; color: var(--secondary-text-color); opacity: 0.8; margin-top: 2px; }
+        .ch-pivot { fill: var(--c); }
+        .ch-pt { fill: var(--c); } .ch-pt, .ch-pivot { stroke: var(--ha-card-background, var(--card-background-color, transparent)); stroke-width: 1; }
+        .ch-name { fill: var(--c); font-weight: 600; stroke: var(--ha-card-background, var(--card-background-color, transparent)); stroke-width: 3; paint-order: stroke; }
+        .ch-model { fill: none; stroke: var(--primary-color); stroke-width: 2; }
+        .nx-area { fill: var(--primary-color); opacity: 0.1; }
+        .nx-line { fill: none; stroke: var(--primary-color); stroke-width: 2; } .nx-line.heat { stroke: #ef4444; stroke-width: 2.5; }
+        .nx-dot { fill: var(--primary-color); } .nx-dot.heat { fill: #ef4444; }
+        .nx-now { fill: var(--ha-card-background, var(--card-background-color, white)); stroke: var(--primary-color); stroke-width: 2; }
+        @container (max-width: 235px) {
+          .exp-acts span, .relax-row label { display: none; } .exp-acts button { height: 36px; }
+          .exp-tabs button { font-size: 0.72em; padding: 0 1px; }
+          .exp-last strong { font-size: 1.15em; }
+        }
       </style>
-      <ha-card style="${this._frontHeight ? 'height:'+this._frontHeight+'px;box-sizing:border-box;overflow:hidden;' : ''}"><div class="exp-inner" style="${this._frontHeight ? 'height:100%;box-sizing:border-box;display:flex;flex-direction:column;' : ''}">
+      <ha-card style="${this._frontHeight ? `height:${this._frontHeight}px;box-sizing:border-box;overflow:hidden;` : ''}"><div class="exp-inner" style="${this._frontHeight ? 'height:100%;' : ''}">
         <div class="exp-header">
+          <button class="exp-back" id="btn-expert" title="${this._tr('title_back')}"><ha-icon icon="mdi:arrow-left"></ha-icon></button>
           <span class="exp-title">${this._displayName()}</span>
-          <div class="exp-tabs">
-            <button data-view="perf" class="${perf ? 'on' : ''}" aria-pressed="${!!perf}" title="${this._tr('title_perf')}">${this._tr('tab_perf')}</button><button data-view="rcth" class="${this._expertView === 'rcth' ? 'on' : ''}" aria-pressed="${this._expertView === 'rcth'}">RCth</button>${this._byDuration('rpth') ? `<button data-view="rpth" class="${this._expertView === 'rpth' ? 'on' : ''}" aria-pressed="${this._expertView === 'rpth'}">RPth</button>` : ''}
-          </div>
-          <div class="exp-meta">
-            ${this._autoButtonVisible() ? (autoOff
-              ? `<button class="btn-detail auto-off" id="btn-auto" title="${this._tr('title_auto_disabled')}"><ha-icon icon="mdi:robot-off" style="--mdc-icon-size:20px;"></ha-icon></button>`
-              : autoStillOn
-              ? `<button class="btn-detail auto-on" id="btn-auto" title="${this._tr('title_auto_still_on')}"><ha-icon icon="mdi:robot-confused" style="--mdc-icon-size:20px;"></ha-icon></button>`
-              : `<button class="btn-detail" id="btn-auto" title="${this._tr('title_automation')}"><ha-icon icon="${SMARTHRT_AUTOMATION_ICON}" style="--mdc-icon-size:20px;"></ha-icon></button>`) : ''}
-            <button class="btn-detail" id="btn-detail" title="${this._tr('title_details')}">📊</button>
-            <button class="btn-expert" id="btn-expert" title="${this._tr('title_back')}">⚙</button>
-          </div>
         </div>
-        <div class="relax-row">
-          <button class="relax-brain" id="btn-adaptive" title="${this._tr('title_adaptive')}">${adaptiveOn ? '🧠' : '🧠'}</button>
-          <input class="relax-slider" id="relax-slider" type="range" min="0" max="2" step="0.05"
-            value="${isNaN(relaxVal) ? 1 : relaxVal.toFixed(2)}"
-            ${relaxDisabled ? 'disabled' : ''}>
-          <span class="relax-val${relaxDisabled ? ' dimmed' : ''}" id="relax-val">${isNaN(relaxVal) ? '—' : relaxVal.toFixed(2)}</span>
+        <div class="exp-acts">
+          <button id="btn-adaptive" class="${adaptiveOn ? '' : 'off'}" aria-pressed="${adaptiveOn}" title="${this._tr('title_adaptive')}"><i>🧠</i><span>${this._tr('act_learn')}</span></button>
+          ${this._autoButtonVisible() ? `<button id="btn-auto" class="${autoClass}" title="${this._tr(autoTitle)}"><ha-icon icon="${autoIcon}"></ha-icon><span>${this._tr('act_auto')}</span></button>` : ''}
+          <button id="btn-detail" class="grey" title="${this._tr('title_details')}"><i>📊</i><span>${this._tr('act_details')}</span></button>
         </div>
-        ${perf ? `<div class="perf-last">${perf.last}</div>
-        <div class="chart-wrap">${perf.chart}</div>
-        <div class="rcth-legend">${this._tr('perf_band')}</div>` : `
-        <div class="chart-wrap">${chart}</div>
-        ${grid ? this._durationLegend(grid) : `<div class="rcth-values">
-          <div class="rcth-val"><strong>${rcthLW.toFixed(2)}</strong>U=10</div>
-          <div class="rcth-val"><strong>${rcthHW.toFixed(2)}</strong>U=60</div>
-          ${rcthNow !== null ? `<div class="rcth-val"><strong>${rcthNow.toFixed(2)}</strong>○ ${this._tr('label_current')}</div>` : ''}
-        </div>
-        <div class="rcth-legend">● ${this._tr('label_measured')} · ○ ${this._tr('label_model')} · ┄ U=10→60${nPts > 0 ? ` · <span title="${this._config.history_days}d">${nPts} pt</span>` : ''}</div>`}`}
+        <div class="exp-last">${this._expertFace(view, 240, 120).last}</div>
+        ${relax ? `<div class="relax-row" title="${this._tr('relax')}"><label for="relax-slider">${this._tr('relax')}</label>
+          <input class="relax-slider" id="relax-slider" type="range" min="0" max="2" step="0.05" value="${relaxVal.toFixed(2)}"${adaptiveOn ? '' : ' disabled'}>
+          <b id="relax-val">${relaxVal.toFixed(2)}</b></div>` : ''}
+        <div class="chart-wrap" id="chart"></div>
+        <div class="exp-tabs">${tabs.map(([v, name, title]) => `<button data-view="${v}" class="${v === view ? 'on' : ''}" aria-pressed="${v === view}" title="${title}">${name}</button>`).join('')}</div>
       </div></ha-card>`;
 
-    this.shadowRoot.getElementById('btn-expert').addEventListener('click', () => this._toggleExpert());
+    // The chart takes the room left by the rest of the face
+    const $ = (id) => this.shadowRoot.getElementById(id), chart = $('chart');
+    // measured once laid out (ha-card draws its content a moment later), then at each resize
+    const draw = () => {
+      const w = chart.clientWidth, h = chart.clientHeight;
+      if (w && (w !== draw.w || h !== draw.h)) chart.innerHTML = this._expertFace(view, Math.max(120, draw.w = w), Math.max(70, draw.h = h)).chart;
+    };
+    this._chartSize?.disconnect();
+    this._chartSize = new ResizeObserver(draw);
+    this._chartSize.observe(chart);
+    draw();
+
+    $('btn-expert').addEventListener('click', () => this._toggleExpert());
     this.shadowRoot.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => {
       this._expertView = b.dataset.view;
       this._renderExpert();
     }));
-    this.shadowRoot.querySelectorAll('.ch-hit').forEach((r) => r.addEventListener('click', () => {
-      this._perfSel = Number(r.dataset.t);
+    chart.addEventListener('click', (e) => {
+      const hit = e.target.closest('.ch-hit');
+      if (!hit) return;
+      this._perfSel = Number(hit.dataset.t);
       this._renderExpert();
-    }));
-    this.shadowRoot.getElementById('btn-auto')?.addEventListener('click', () => this._openAutomation());
-    const btnDetail = this.shadowRoot.getElementById('btn-detail');
-    if (btnDetail) btnDetail.addEventListener('click', () => {
-      // Find the device_id matching this instance by looking for one of its entity_ids
-      const targetEntityId = this._eid('sensor_state');
-      let deviceId = null;
-      if (this._hass.entities && this._hass.devices) {
-        // hass.entities maps entity_id → {device_id, ...}
-        const entityEntry = Object.values(this._hass.entities)
-          .find(e => e.entity_id === targetEntityId);
-        if (entityEntry) deviceId = entityEntry.device_id;
-      }
-      const url = deviceId
-        ? `/config/devices/device/${deviceId}`
-        : `/config/integrations/integration/smarthrt`;
-      history.pushState(null, '', url);
+    });
+    $('btn-auto')?.addEventListener('click', () => this._openAutomation());
+    $('btn-detail').addEventListener('click', () => {
+      const deviceId = this._deviceId() || this._hass.entities?.[this._eid('sensor_state')]?.device_id;
+      history.pushState(null, '', deviceId ? `/config/devices/device/${deviceId}` : '/config/integrations/integration/smarthrt');
       window.dispatchEvent(new CustomEvent('location-changed', { detail: { replace: false } }));
     });
-
-    // Adaptive switch toggle
-    const btnAdaptive = this.shadowRoot.getElementById('btn-adaptive');
-    if (btnAdaptive) {
-      btnAdaptive.style.opacity = adaptiveOn ? '1' : '0.35';
-      btnAdaptive.addEventListener('click', () => {
-        this._hass.callService('switch', adaptiveOn ? 'turn_off' : 'turn_on', {
-          entity_id: this._eid('switch_adaptive'),
-        });
-      });
-    }
-
-    const relaxSlider = this.shadowRoot.getElementById('relax-slider');
-    const relaxValEl  = this.shadowRoot.getElementById('relax-val');
-    if (relaxSlider && !relaxDisabled) {
-      relaxSlider.addEventListener('input', () => {
-        relaxValEl.textContent = parseFloat(relaxSlider.value).toFixed(2);
-      });
-      relaxSlider.addEventListener('change', () => {
-        const v = parseFloat(relaxSlider.value);
-        this._hass.callService('number', 'set_value', {
-          entity_id: this._eid('number_relax'), value: v,
-        });
-      });
-    }
+    $('btn-adaptive').addEventListener('click', () => {
+      this._hass.callService('switch', adaptiveOn ? 'turn_off' : 'turn_on', { entity_id: this._eid('switch_adaptive') });
+    });
+    $('relax-slider')?.addEventListener('input', (e) => { $('relax-val').textContent = parseFloat(e.target.value).toFixed(2); });
+    $('relax-slider')?.addEventListener('change', (e) => {
+      this._hass.callService('number', 'set_value', { entity_id: this._eid('number_relax'), value: parseFloat(e.target.value) });
+    });
   }
 
   // ── Front events ─────────────────────────────────────────────────────
@@ -1846,6 +1804,14 @@ class SmartHRTCard extends HTMLElement {
     else this._drawArc(tsp, cur, isOn);
   }
 
+  /** Length of the recovery and share of the wind (min, to 5 min), computed by SmartHRT; 0 with older versions. */
+  _recoveryWhy() {
+    const round5 = (key) => Math.round((Number(this._eattr('sensor_relay', key)) || 0) / 5) * 5;
+    const text = (min) => min < 60 ? `${min}min` : `${Math.floor(min / 60)}h${min % 60 ? String(min % 60).padStart(2, '0') : ''}`;
+    return { total: this._fixed() ? 0 : round5('duration_minutes'), wind: round5('wind_minutes'), text };
+  }
+
+  /** Why this recovery hour, under the three times. */
   _drawArc(tsp, curTemp, isOn = true, fixed = null) {
     const svg = this._el?.svg || this.shadowRoot.getElementById('thermo-svg');
     const cx = 100, cy = 100, r = 85, p = this._svgId; // unique per card instance (SVG ids)
@@ -2130,76 +2096,116 @@ class SmartHRTAutoPanel extends HTMLElement {
     } catch (_) { this._existingCfg = null; }
   }
 
-  _schema(showForm) {
+  _schema(part) {
     const d = this._data;
     const num = (min, max, step) => ({ number: { min, max, step, mode: 'box', unit_of_measurement: 'min' } });
     const list = (eid, attr) => (this._hass.states[eid]?.attributes?.[attr] || []).map((o) => ({ value: o, label: o }));
     const pick = (o) => (o.length ? { select: { options: o, mode: 'dropdown', custom_value: true } } : { text: {} });
-    const schema = [];
-    if (this._editable) {
-      schema.push({ name: 'mode', selector: { select: { mode: 'list', options: [
-        { value: 'smarthrt', label: smarthrtT('editor_auto_mode_smarthrt') },
-        { value: 'custom', label: smarthrtT('editor_auto_mode_custom') },
-        { value: 'none', label: smarthrtT('editor_auto_mode_none') },
-      ] } } });
-      if (d.mode === 'custom') schema.push({ name: 'automation_entity', selector: { entity: { domain: 'automation' } } });
+    if (part === 'mode') {
+      return [
+        { name: 'mode', selector: { select: { mode: 'list', options: [
+          { value: 'smarthrt', label: smarthrtT('editor_auto_mode_smarthrt') },
+          { value: 'custom', label: smarthrtT('editor_auto_mode_custom') },
+          { value: 'none', label: smarthrtT('editor_auto_mode_none') },
+        ] } } },
+        ...(d.mode === 'custom' ? [{ name: 'automation_entity', selector: { entity: { domain: 'automation' } } }] : []),
+      ];
     }
-    if (d.mode !== 'smarthrt' || !showForm) return schema;
-    schema.push({ name: 'heater', required: true, selector: { entity: { multiple: true, domain: ['switch', 'input_boolean', 'select', 'climate'] } } });
+    if (part === 'hours') { // hours not known (yet): plain numbers
+      return [
+        { name: 'preheat', selector: { boolean: {} } },
+        ...(d.preheat ? [{ name: 'preheat_minutes', selector: num(5, 180, 5) }] : []),
+        ...(d.stop_after_target ? [{ name: 'stop_after_target_minutes', selector: num(0, 1435, 1) }] : []),
+      ];
+    }
+    if (part === 'season') {
+      const o = /^(input_)?select\./.test(d.main_switch) ? list(d.main_switch, 'options') : [];
+      return [{ name: 'main_switch', selector: { entity: {} } }, ...(d.main_switch ? [{ name: 'main_switch_state', selector: pick(o) }] : [])];
+    }
+    if (part === 'window') {
+      return [
+        { name: 'window_sensors', selector: { entity: { multiple: true, filter: { domain: 'binary_sensor', device_class: ['window', 'door', 'opening', 'garage_door'] } } } },
+        ...(d.window_sensors?.length ? [{ name: 'window_delay', selector: num(1, 60, 1) }] : []),
+      ];
+    }
+    const schema = [{ name: 'heater', required: true, selector: { entity: { multiple: true, domain: ['switch', 'input_boolean', 'select', 'climate'] } } }];
     const hs = this._heaters();
     const sel = hs.find((e) => e.startsWith('select.'));
     if (sel) {
       const o = list(sel, 'options');
-      schema.push({ type: 'grid', name: '', schema: [
-        { name: 'heat_option', selector: pick(o) },
-        { name: 'boost_option', selector: pick(o) },
-        { name: 'off_option', selector: pick(o) },
-      ] });
+      schema.push({ type: 'grid', name: '', schema: ['heat_option', 'boost_option', 'off_option'].map((name) => ({ name, selector: pick(o) })) });
     }
     const clim = hs.find((e) => e.startsWith('climate.'));
     const presets = clim ? list(clim, 'preset_modes') : [];
     if (presets.length) {
       // Empty preset = only switch the heat mode on/off (most floor heatings)
       const o = { select: { mode: 'dropdown', options: [{ value: '', label: smarthrtT('editor_auto_preset_none') }, ...presets] } };
-      schema.push({ type: 'grid', name: '', schema: [
-        { name: 'normal_preset', selector: o },
-        { name: 'boost_preset', selector: o },
-      ] });
+      schema.push({ type: 'grid', name: '', schema: ['normal_preset', 'boost_preset'].map((name) => ({ name, selector: o })) });
     }
-    schema.push(
-      // Hours not known (yet): plain numbers instead of the time bar
-      ...(this._window() ? [] : [
-        { name: 'preheat', selector: { boolean: {} } },
-        ...(d.preheat ? [{ name: 'preheat_minutes', selector: num(5, 180, 5) }] : []),
-        ...(d.stop_after_target ? [{ name: 'stop_after_target_minutes', selector: num(0, 1435, 1) }] : []),
-      ]),
-    );
     return schema;
   }
 
-  /** Below the time bar: main switch and windows. */
-  _schemaMore() {
-    const d = this._data;
-    const num = (min, max, step) => ({ number: { min, max, step, mode: 'box', unit_of_measurement: 'min' } });
-    const list = (eid, attr) => (this._hass.states[eid]?.attributes?.[attr] || []).map((o) => ({ value: o, label: o }));
-    const pick = (o) => (o.length ? { select: { options: o, mode: 'dropdown', custom_value: true } } : { text: {} });
-    const schema = [{ name: 'main_switch', selector: { entity: {} } }];
-    if (d.main_switch) {
-      const o = /^(input_)?select\./.test(d.main_switch) ? list(d.main_switch, 'options') : [];
-      schema.push({ name: 'main_switch_state', selector: pick(o) });
+  /** One line per setting: what it does now. Its form opens below. */
+  _summary(part) {
+    const d = this._data, name = (e) => this._hass.states[e]?.attributes?.friendly_name || e;
+    const value = (e, v) => { const s = this._hass.states[e]; return (s && this._hass.formatEntityState?.(s, v)) || v; };
+    if (part === 'mode') return [smarthrtT(`editor_auto_mode_${d.mode}`).replace(/ *\(.*\)$/, ''), ''];
+    if (part === 'season') {
+      return [d.main_switch ? smarthrtT('panel_season').replace('{n}', name(d.main_switch)).replace('{s}', value(d.main_switch, d.main_switch_state)) : smarthrtT('panel_season_none'), ''];
     }
-    schema.push({ name: 'window_sensors', selector: { entity: { multiple: true, filter: { domain: 'binary_sensor', device_class: ['window', 'door', 'opening', 'garage_door'] } } } });
-    if (d.window_sensors?.length) schema.push({ name: 'window_delay', selector: num(1, 60, 1) });
-    return schema;
+    if (part === 'window') {
+      const w = [].concat(d.window_sensors || []).filter(Boolean);
+      return [w.length ? w.map(name).join(', ') : smarthrtT('panel_window_none'), w.length ? smarthrtT('panel_window').replace('{m}', d.window_delay) : ''];
+    }
+    const hs = this._heaters(), sel = hs.find((e) => e.startsWith('select.'));
+    return [hs.length ? hs.map(name).join(', ') : smarthrtT('panel_heater_none'), sel ? `${value(sel, d.boost_option)} → ${value(sel, d.off_option)}` : ''];
   }
 
   _build() {
     if (!this._data) this._initData();
-    this._head = document.createElement('div');
-    this._form = document.createElement('ha-form');
-    this._form2 = document.createElement('ha-form');
-    this._bar = document.createElement('div');
-    this._bindBar();
+    const row = (part, icon) => `<div class="ap-sec" data-s="${part}"><button type="button" class="ap-row" aria-expanded="false"><i>${icon}</i><span class="ap-n"><span></span><small></small></span><ha-icon icon="mdi:chevron-down"></ha-icon></button><div class="ap-form" hidden></div></div>`;
+    const step = (key, icon) => `<div class="ap-row" data-k="${key}"><i>${icon}</i><span class="ap-n"><span></span><small></small></span>
+      <span class="ap-step"><button type="button" data-by="-1">−</button><b></b><button type="button" data-by="1">+</button></span></div>`;
+    this.innerHTML = `<style>
+      .ap { color: var(--primary-text-color); }
+      .ap [hidden] { display: none !important; }
+      .ap-note { font-size: .9em; color: var(--secondary-text-color); margin-bottom: 8px; }
+      .ap-row { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 46px; box-sizing: border-box; padding: 4px 0; border: 0; border-top: 1px solid var(--divider-color); background: none; color: inherit; font: inherit; text-align: left; }
+      button.ap-row { cursor: pointer; }
+      .ap-row > i { font-style: normal; width: 24px; text-align: center; flex: none; }
+      .ap-row > ha-icon { color: var(--secondary-text-color); --mdc-icon-size: 20px; flex: none; transition: transform .15s; }
+      .ap-row[aria-expanded=true] > ha-icon { transform: rotate(180deg); }
+      .ap-n { flex: 1; min-width: 0; line-height: 1.25; overflow-wrap: anywhere; }
+      .ap small { display: block; color: var(--secondary-text-color); font-size: .85em; margin-top: 1px; }
+      .ap-form { padding: 4px 0 12px; }
+      .ap-hours { border-top: 1px solid var(--divider-color); padding-top: 8px; }
+      .ap-ends { display: flex; justify-content: space-between; font-size: .9em; }
+      .ap-day { display: flex; gap: 2px; height: 28px; margin: 4px 0; font-size: .85em; }
+      .ap-day span { min-width: 54px; flex-shrink: 1; display: flex; align-items: center; justify-content: center; border-radius: 5px; overflow: hidden; white-space: nowrap; background: var(--secondary-background-color); color: var(--secondary-text-color); }
+      .ap-day .heat { background: #ff8100; color: #1a1a1a; font-weight: 600; } .ap-day .pre { background: #b85a00; color: #fff; font-weight: 600; }
+      .ap-hours .ap-row:nth-of-type(3) { border-top: 0; }
+      .ap-step { display: flex; align-items: center; flex: none; border: 1px solid var(--divider-color); border-radius: 10px; overflow: hidden; }
+      .ap-step button { width: 40px; height: 38px; padding: 0; border: 0; background: var(--secondary-background-color); color: var(--primary-text-color); font-size: 1.3em; line-height: 1; cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+      .ap-step button:disabled { opacity: .3; cursor: default; }
+      .ap-step b { min-width: 66px; text-align: center; font-weight: 500; font-size: .95em; font-variant-numeric: tabular-nums; }
+      .ap-go { width: 100%; height: 42px; margin-top: 12px; border: 0; border-radius: 10px; cursor: pointer; background: var(--primary-color); color: var(--text-primary-color, white); font: inherit; font-weight: 600; }
+      .ap-link { display: block; margin: 10px auto 0; padding: 4px; border: 0; background: none; color: var(--secondary-text-color); font: inherit; font-size: .9em; text-decoration: underline; cursor: pointer; }
+      .ap-msg, .ap-warn { margin-top: 8px; font-size: .9em; color: var(--secondary-text-color); } .ap-warn { color: var(--warning-color, #ff9800); margin: 4px 0; }
+      .ap-msg:empty, .ap-warn:empty { display: none; }
+      </style><div class="ap"><div class="ap-note"></div>${row('mode', '🤖')}<div class="ap-body">${row('heater', '♨️')}
+      <div class="ap-hours"><div class="ap-ends"><span></span><span></span></div><div class="ap-day" role="img"></div>${step('stop_after_target', '🎯')}${step('preheat', '🧠')}<div class="ap-warn"></div></div>
+      <div class="ap-form" data-f="hours"></div>${row('season', '❄️')}${row('window', '🪟')}
+      <button type="button" class="ap-go"></button></div><button type="button" class="ap-link"></button><div class="ap-msg" role="status"></div></div>`;
+    const $ = (s) => this.querySelector(s);
+    this._msg = $('.ap-msg');
+    this._btn = $('.ap-go');
+    this._btn.addEventListener('click', () => this._submit());
+    this._open = $('.ap-link');
+    this._open.addEventListener('click', () => {
+      this.dispatchEvent(new CustomEvent('smarthrt-close', { bubbles: true, composed: true }));
+      const id = this._autoState()?.attributes?.id;
+      if (id) smarthrtNavigate(`/config/automation/edit/${id}`);
+    });
     const changed = (ev) => {
       ev.stopPropagation();
       const before = `${this._data.mode}|${this._data.automation_entity || ''}`;
@@ -2215,32 +2221,37 @@ class SmartHRTAutoPanel extends HTMLElement {
       }
       this._render(true);
     };
-    for (const form of [this._form, this._form2]) {
+    this._forms = {};
+    this._opened = new Set();
+    for (const part of ['mode', 'heater', 'hours', 'season', 'window']) {
+      const form = this._forms[part] = document.createElement('ha-form');
       form.computeLabel = (s) => smarthrtT(`editor_auto_${s.name}`);
       form.computeHelper = (s) => SMARTHRT_KEYS[`help_auto_${s.name}`] ?? SMARTHRT_EN_FALLBACK[`help_auto_${s.name}`];
       form.addEventListener('value-changed', changed);
+      $(part === 'hours' ? '[data-f=hours]' : `[data-s=${part}] .ap-form`).append(form);
+      $(`[data-s=${part}] .ap-row`)?.addEventListener('click', () => {
+        if (!this._opened.delete(part)) this._opened.add(part);
+        this._render(true);
+      });
     }
-    this._open = document.createElement('button');
-    this._open.style.cssText = 'margin:12px 0 0 12px;border:none;background:transparent;color:var(--primary-color);padding:5px 0;cursor:pointer;text-decoration:underline;font-size:0.9em;';
-    this._open.addEventListener('click', () => {
-      this.dispatchEvent(new CustomEvent('smarthrt-close', { bubbles: true, composed: true }));
-      const id = this._autoState()?.attributes?.id;
-      if (id) smarthrtNavigate(`/config/automation/edit/${id}`);
-    });
-    this._btn = document.createElement('button');
-    this._btn.style.cssText = 'margin-top:12px;padding:8px 16px;border:none;border-radius:8px;cursor:pointer;background:var(--primary-color);color:var(--text-primary-color, white);font-weight:600;';
-    this._btn.addEventListener('click', () => this._submit());
-    this._msg = document.createElement('div');
-    this._msg.style.cssText = 'margin-top:8px;font-size:0.9em;color:var(--secondary-text-color);';
-    this._warn = document.createElement('div');
-    this._warn.style.cssText = 'margin-top:8px;font-size:0.9em;color:var(--warning-color, #ff9800);';
-    this.append(this._head, this._form, this._bar, this._warn, this._form2, this._btn, this._open, this._msg);
+    for (const b of this.querySelectorAll('.ap-step button')) {
+      const key = b.closest('[data-k]').dataset.k, by = Number(b.dataset.by);
+      let timer = null, held = false;
+      const stop = () => { clearTimeout(timer); timer = null; };
+      b.addEventListener('pointerdown', () => { // kept pressed: goes on
+        held = false;
+        const again = () => { held = true; this._step(key, by); timer = b.disabled ? null : setTimeout(again, 150); };
+        timer = setTimeout(again, 500);
+      });
+      for (const end of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(end, stop);
+      b.addEventListener('click', () => { if (!held) this._step(key, by); held = false; });
+    }
   }
 
   _render(force = false) {
     if (!this._hass || !this._dev) return;
-    if (!this._head) this._build();
-    const d = this._data;
+    if (!this._forms) this._build();
+    const $ = (s) => this.querySelector(s), d = this._data;
     const existing = this._autoState();
     const admin = !!this._hass.user?.is_admin;
     const ents = this._entities();
@@ -2249,39 +2260,46 @@ class SmartHRTAutoPanel extends HTMLElement {
     if (!existing) this._loadedId = null;
     // Form: create (missing), or correct (existing) from the visual editor only.
     const showForm = admin && !!ents && d.mode === 'smarthrt';
-    let note = smarthrtT(`editor_auto_note_${d.mode}`);
-    if (!admin) note = smarthrtT('editor_auto_admin');
-    else if (d.mode === 'smarthrt' && !ents) note = smarthrtT('editor_auto_missing');
-    else if (d.mode === 'smarthrt' && existing) note = smarthrtT('editor_auto_exists_edit');
+    const note = !admin ? 'editor_auto_admin' : d.mode === 'smarthrt' && !ents ? 'editor_auto_missing'
+      : d.mode === 'smarthrt' && existing ? '' : `editor_auto_note_${d.mode}`;
     const win = showForm ? this._window() : null;
+    const loading = existing && this._loadedId && !this._existingCfg;
     const sig = `${this._dev}|${existing?.entity_id}|${admin}|${!!ents}|${d.mode}|${this._editable}|${!!win}`;
-    if (force || this._sig !== sig) {
-      this._sig = sig;
-      this._head.innerHTML = `<div style="font-size:0.9em;color:var(--secondary-text-color);margin-bottom:8px;">${note}</div>`;
-      this._open.textContent = smarthrtT('editor_auto_open');
-      this._open.style.display = d.mode === 'smarthrt' && existing && admin ? '' : 'none';
-      this._btn.textContent = smarthrtT(existing ? 'editor_auto_update' : 'editor_auto_create');
-      this._btn.style.display = showForm ? '' : 'none';
-      this._form.style.display = admin ? '' : 'none';
-      this._form.schema = this._schema(showForm);
-      this._form2.style.display = showForm ? '' : 'none';
-      if (showForm) this._form2.schema = this._schemaMore();
+    const redraw = force || this._sig !== sig;
+    this._sig = sig;
+    $('.ap-note').textContent = note ? smarthrtT(note) : '';
+    $('.ap-note').hidden = !note;
+    $('.ap-body').hidden = !showForm;
+    $('[data-s=mode]').hidden = !admin || !this._editable;
+    $('.ap-hours').hidden = !win;
+    $('[data-f=hours]').hidden = !!win;
+    this._open.textContent = smarthrtT('editor_auto_open');
+    this._open.hidden = !(d.mode === 'smarthrt' && existing && admin);
+    this._btn.textContent = smarthrtT(existing ? 'editor_auto_update' : 'editor_auto_create');
+    for (const part of ['mode', 'heater', 'season', 'window']) {
+      const sec = $(`[data-s=${part}]`), [text, more] = this._summary(part);
+      // Nothing chosen yet: open at once
+      const open = this._opened.has(part) || (part === 'mode' && d.mode !== 'smarthrt') || (part === 'heater' && !loading && !this._heaters().length);
+      sec.querySelector('.ap-row').setAttribute('aria-expanded', open);
+      sec.querySelector('.ap-form').hidden = !open;
+      sec.querySelector('.ap-n span').textContent = text;
+      sec.querySelector('.ap-n small').textContent = more;
+      sec.querySelector('.ap-n small').hidden = !more;
     }
     if (admin) {
-      this._form.hass = this._hass;
-      this._form.data = d;
-      this._form2.hass = this._hass;
-      this._form2.data = d;
+      for (const [part, form] of Object.entries(this._forms)) {
+        if (redraw) form.schema = this._schema(part);
+        form.hass = this._hass;
+        form.data = d;
+      }
     }
-    if (win) this._fit(win.length);
-    this._drawBar(win);
+    if (win) { this._fit(win.length); this._drawHours(win); }
     const inp = this._existingCfg?.use_blueprint?.input;
     const saved = existing && inp ? smarthrtDurations({ ...SMARTHRT_AUTO_DEFAULTS, ...inp }) : 0;
-    this._warn.textContent = win && saved > win.length ? smarthrtT('editor_auto_fitted').replace('{w}', win.length) : '';
+    $('.ap-warn').textContent = win && saved > win.length ? smarthrtT('editor_auto_fitted').replace('{w}', win.length) : '';
   }
 
-  // ── Time bar: heated period, from the target hour to the stop hour ──
-  // Left mark: end of the heating after the target hour. Right mark: start of the preheat. They cannot cross.
+  // ── Heated hours, from the target hour to the stop hour ──────────────
   /** Heated period { start, length } in minutes, across midnight; null if the hours are not known. */
   _window() {
     const ents = this._entities();
@@ -2296,136 +2314,67 @@ class SmartHRTAutoPanel extends HTMLElement {
     return length >= 5 ? { start, length } : null;
   }
 
-  /** Durations kept inside the period. The preheat goes first (learning), unless the other heating was just switched on. */
-  _fit(length, first = 'preheat') {
+  /** Durations kept inside the period. The preheat goes first (learning). */
+  _fit(length) {
     const d = this._data;
-    let pre = Math.max(5, Math.min(Number(d.preheat_minutes) || 0, 180, length));
+    const pre = Math.max(5, Math.min(Number(d.preheat_minutes) || 0, 180, length));
     let after = Math.max(0, Math.min(Number(d.stop_after_target_minutes) || 0, length));
-    if (d.preheat && d.stop_after_target && pre + after > length) {
-      if (first === 'preheat') after = length - pre;
-      else { after = Math.min(after, length - 5); pre = Math.min(pre, length - after); }
-    }
+    if (d.preheat && d.stop_after_target) after = Math.min(after, length - pre);
     if (pre !== d.preheat_minutes || after !== d.stop_after_target_minutes) this._data = { ...d, preheat_minutes: pre, stop_after_target_minutes: after };
   }
 
-  /** Minutes heated on each side. No stop after the target (`stop_after_target` false) = heated until the stop hour. */
-  _heated(length) {
-    const d = this._data, preheat = d.preheat ? d.preheat_minutes : 0, all = !d.stop_after_target;
-    return { preheat, all, stop_after_target: all ? length - preheat : d.stop_after_target_minutes };
-  }
-
-  /** Move a mark: the other one is the limit. Left mark at its limit = heated until the stop hour. */
-  _setMark(key, value) {
-    const win = this._window(), d = this._data;
+  /** One press on − or +. The two durations never overlap; the heating after the target that reaches the preheat goes on until the stop. */
+  _step(key, by) {
+    const win = this._window();
     if (!win) return;
-    const now = this._heated(win.length), v = Math.round(value);
+    const d = this._data, pre = d.preheat ? d.preheat_minutes : 0, all = !d.stop_after_target, after = all ? win.length - pre : d.stop_after_target_minutes;
+    const steps = key === 'preheat' ? [15, 30, 45, 60, 90, 120, 150, 180] : [5, 10, 15, 20, 30, 45, 60, 90, 120, 150, 180, ...Array.from({ length: 21 }, (_, i) => 240 + 60 * i)];
+    const move = (now, max) => (by > 0 ? Math.min(max, steps.find((v) => v > now) ?? max) : steps.filter((v) => v < now).pop() ?? 0);
     if (key === 'preheat') {
-      const max = Math.min(180, win.length - (now.all ? 0 : now.stop_after_target));
-      this._data = { ...d, preheat_minutes: Math.max(5, Math.min(max, v)) };
+      const v = move(pre, this._maxPreheat(win.length));
+      this._data = { ...d, preheat: v > 0, ...(v > 0 ? { preheat_minutes: Math.max(5, v) } : {}) };
     } else {
-      const max = win.length - now.preheat, after = Math.max(Math.min(win.length > 60 ? 5 : 1, max), Math.min(max, v));
-      this._data = { ...d, stop_after_target: after < max, stop_after_target_minutes: after };
+      const max = win.length - pre, v = move(after, max);
+      this._data = { ...d, stop_after_target: v < max || !max, stop_after_target_minutes: v };
     }
     this._msg.textContent = '';
     this._render();
   }
 
-  _bindBar() {
-    this._bar.innerHTML = `<style>
-      .hb{margin:16px 0 8px;color:var(--primary-text-color)}
-      .hb-ends{display:flex;justify-content:space-between;font-size:.9em;color:var(--secondary-text-color)}
-      .hb-track{position:relative;height:12px;margin:16px 14px;border-radius:6px;background:var(--divider-color,#ccc)}
-      .hb-track i{position:absolute;top:0;bottom:0;background:var(--state-climate-heat-color,#ff8100);border-radius:6px}
-      .hb-mark{position:absolute;top:50%;width:28px;height:28px;margin:-14px 0 0 -14px;padding:0;border-radius:50%;border:3px solid var(--state-climate-heat-color,#ff8100);background:var(--card-background-color,#fff);cursor:grab;touch-action:none;box-sizing:border-box}
-      .hb-mark:focus-visible{outline:2px solid var(--primary-color);outline-offset:2px}
-      .hb-row{display:grid;grid-template-columns:auto 1fr auto;gap:2px 8px;align-items:center;margin-top:10px;cursor:pointer}
-      .hb-row input{width:20px;height:20px;margin:0;accent-color:var(--primary-color)}
-      .hb-row b{font-variant-numeric:tabular-nums;white-space:nowrap}
-      .hb small{color:var(--secondary-text-color);font-size:.85em}.hb-row small{grid-column:2/4}
-      .hb [hidden]{display:none}</style>
-      <div class="hb"><div class="hb-ends"><span data-t="start"></span><span data-t="stop"></span></div>
-      <div class="hb-track"><i data-z="after"></i><i data-z="preheat"></i>
-        <button type="button" class="hb-mark" role="slider" data-m="stop_after_target"></button>
-        <button type="button" class="hb-mark" role="slider" data-m="preheat"></button></div>
-      <small data-t="hint"></small>
-      ${['stop_after_target', 'preheat'].map((k) => `<label class="hb-row"><input type="checkbox" data-c="${k}"><span data-l="${k}"></span><b data-v="${k}"></b><small data-h="${k}"></small></label>`).join('')}</div>`;
-    const track = this._bar.querySelector('.hb-track');
-    for (const mark of this._bar.querySelectorAll('.hb-mark')) {
-      const own = mark.dataset.m;
-      let key = own, grab = null, from = 0; // grab: distance between the finger and the centre of the mark
-      mark.addEventListener('pointerdown', (e) => {
-        const r = mark.getBoundingClientRect();
-        grab = e.clientX - (r.left + r.width / 2);
-        from = e.clientX;
-        // Marks (almost) one on the other: the direction of the first move tells which one is meant
-        const d = this._data, win = this._window();
-        const h = win && this._heated(win.length);
-        const close = h && d.preheat && h.stop_after_target > 0 && ((win.length - h.preheat - h.stop_after_target) / win.length) * track.clientWidth < 28;
-        key = close ? null : own;
-        mark.setPointerCapture?.(e.pointerId);
-        for (const m of this._bar.querySelectorAll('.hb-mark')) m.style.zIndex = m === mark ? 1 : 0;
-      });
-      mark.addEventListener('pointermove', (e) => {
-        const win = this._window();
-        if (grab === null || !win) return;
-        if (!key) {
-          if (Math.abs(e.clientX - from) < 3) return;
-          key = e.clientX < from ? 'stop_after_target' : 'preheat';
-          const other = this._bar.querySelector(`[data-m=${key}]`).getBoundingClientRect();
-          grab = from - (other.left + other.width / 2);
-        }
-        const r = track.getBoundingClientRect(), step = win.length > 60 ? 5 : 1;
-        const at = ((e.clientX - grab - r.left) / r.width) * win.length;
-        this._setMark(key, Math.round((key === 'preheat' ? win.length - at : at) / step) * step);
-      });
-      for (const end of ['pointerup', 'pointercancel']) mark.addEventListener(end, () => { grab = null; });
-      mark.addEventListener('keydown', (e) => {
-        const by = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 15, PageDown: -15 }[e.key];
-        if (!by) return;
-        e.preventDefault();
-        const win = this._window();
-        if (win) this._setMark(own, this._heated(win.length)[own] + (own === 'preheat' ? -by : by)); // to the right = shorter preheat
-      });
-    }
-    for (const box of this._bar.querySelectorAll('input')) {
-      box.addEventListener('change', () => {
-        const win = this._window();
-        const d = this._data;
-        if (box.dataset.c === 'preheat') this._data = { ...d, preheat: box.checked };
-        else this._data = { ...d, stop_after_target: true, stop_after_target_minutes: box.checked ? SMARTHRT_AUTO_DEFAULTS.stop_after_target_minutes : 0 };
-        if (win) this._fit(win.length, box.dataset.c);
-        this._msg.textContent = '';
-        this._render();
-      });
-    }
+  /** The preheat can always be switched on: at least 5 minutes, taken from the heating after the target if needed (see _fit). */
+  _maxPreheat(length) {
+    const d = this._data;
+    return Math.min(180, Math.max(5, length - (d.stop_after_target ? d.stop_after_target_minutes : 0)));
   }
 
-  _drawBar(win) {
-    this._bar.style.display = win ? '' : 'none';
-    if (!win) return;
-    const d = this._data, $ = (s) => this._bar.querySelector(s);
+  _drawHours(win) {
+    const d = this._data, $ = (s) => this.querySelector(s), L = win.length;
     const clock = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
-    const { preheat: pre, stop_after_target: after, all } = this._heated(win.length);
-    $('[data-t=start]').textContent = `🎯 ${clock(win.start)}`;
-    $('[data-t=stop]').textContent = `${clock(win.start + win.length)} ⏻`;
-    $('[data-t=hint]').textContent = smarthrtT('editor_auto_bar_hint');
-    $('[data-z=after]').style.cssText = `left:0;width:${(after / win.length) * 100}%`;
-    $('[data-z=preheat]').style.cssText = `right:0;width:${(pre / win.length) * 100}%`;
-    const marks = { stop_after_target: [after > 0, after, after], preheat: [pre > 0, win.length - pre, pre] };
-    for (const [key, [shown, at, n]] of Object.entries(marks)) {
-      const mark = $(`[data-m=${key}]`), text = all && key === 'stop_after_target' ? smarthrtT('editor_auto_until_stop') : `${clock(win.start + at)} (${n} min)`;
-      mark.hidden = !shown;
-      mark.style.left = `${(at / win.length) * 100}%`;
-      mark.setAttribute('aria-label', smarthrtT(`editor_auto_${key}_minutes`));
-      mark.setAttribute('aria-valuemin', key === 'preheat' ? 5 : 0);
-      mark.setAttribute('aria-valuemax', win.length);
-      mark.setAttribute('aria-valuenow', n);
-      mark.setAttribute('aria-valuetext', text);
-      $(`[data-c=${key}]`).checked = shown;
-      $(`[data-l=${key}]`).textContent = smarthrtT(`editor_auto_${key}`);
-      $(`[data-h=${key}]`).textContent = smarthrtT(`help_auto_${key}`);
-      $(`[data-v=${key}]`).textContent = shown ? text : '';
-    }
+    const long = (m) => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${String(m % 60).padStart(2, '0')}` : ''}`);
+    const pre = d.preheat ? d.preheat_minutes : 0, all = !d.stop_after_target, after = all ? L - pre : d.stop_after_target_minutes, off = L - pre - after;
+    const ends = this.querySelectorAll('.ap-ends span');
+    ends[0].textContent = `🎯 ${clock(win.start)}`;
+    ends[1].textContent = `${clock(win.start + L)} ⏹️`;
+    const parts = [['heat', after, long(after)], ['', off, smarthrtT('panel_off')], ['pre', pre, pre > L / 2 ? `${smarthrtT('panel_preheat')} ${long(pre)}` : long(pre)]].filter(([, n]) => n > 0);
+    $('.ap-day').innerHTML = parts.map(([c, n, text]) => `<span class="${c}" style="flex-grow:${n}">${text}</span>`).join('');
+    $('.ap-day').setAttribute('aria-label', parts.map(([, , text]) => text).join(', '));
+    const row = (key, label, more, value, less, plus, title = '') => {
+      const r = $(`[data-k=${key}]`);
+      r.title = title;
+      r.querySelector('.ap-n span').textContent = label;
+      r.querySelector('.ap-n small').textContent = more;
+      r.querySelector('b').textContent = value;
+      for (const [by, can] of [[-1, less], [1, plus]]) {
+        const b = r.querySelector(`[data-by="${by}"]`);
+        b.disabled = !can;
+        b.setAttribute('aria-label', `${label} ${by > 0 ? '+' : '−'}`);
+      }
+    };
+    row('stop_after_target', smarthrtT('panel_after'),
+      all ? smarthrtT('panel_until_stop') : after ? smarthrtT('panel_until').replace('{h}', clock(win.start + after)) : smarthrtT(pre === L ? 'panel_after_covered' : 'panel_after_none'),
+      after ? long(after) : smarthrtT('panel_no'), after > 0, !all && after < L - pre);
+    row('preheat', smarthrtT('panel_pre'), pre ? smarthrtT('panel_from').replace('{h}', clock(win.start + L - pre)) : smarthrtT('panel_pre_none'),
+      pre ? long(pre) : smarthrtT('panel_no'), pre > 0, pre < this._maxPreheat(L), smarthrtT('help_auto_preheat'));
   }
 
   async _submit() {
@@ -2578,7 +2527,7 @@ if (!customElements.get('smarthrt-card')) {
   customElements.define('smarthrt-card-editor', SmartHRTCardEditor);
   customElements.define('smarthrt-auto-panel', SmartHRTAutoPanel);
   window.customCards = window.customCards || [];
-  window.customCards.push({ type: 'smarthrt-card', name: 'SmartHRT Card', description: 'SmartHRT thermostat and heating recovery', preview: true, documentationURL: 'https://github.com/ebozonne/smartHRT-card2',
+  window.customCards.push({ type: 'smarthrt-card', name: 'SmartHRT Card', get description() { const t = { en: 'SmartHRT thermostat and heating recovery', fr: 'Thermostat et relance du chauffage SmartHRT', de: 'SmartHRT-Thermostat und Aufheizen', es: 'Termostato y arranque de la calefacción SmartHRT', it: 'Termostato e riavvio del riscaldamento SmartHRT' }; return t[(document.querySelector('home-assistant')?.hass?.language || 'en').split('-')[0]] || t.en; }, preview: true, documentationURL: 'https://github.com/ebozonne/smartHRT-card2',
     // Proposed by Home Assistant when an entity of a SmartHRT instance is picked for a new card
     getEntitySuggestion: (hass, id) => {
       const e = hass.entities?.[id];

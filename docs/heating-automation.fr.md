@@ -6,10 +6,12 @@ SmartHRT calcule **quand** chauffer, il ne commande pas les radiateurs. Une auto
 
 ## Créer ou modifier
 
-1. Sur la carte : ⚙, puis le bouton **thermostat** (administrateurs).
+1. Sur la carte : ⚙, puis **Automatisation** (administrateurs).
 2. **Automation SmartHRT** : choisissez un ou plusieurs radiateurs (interrupteur, fil pilote `select`, `climate`) et les options.
-3. **Barre de temps**, entre l'heure cible et l'arrêt : le repère de gauche termine le chauffage après la cible, celui de droite commence la préchauffe. Chacun s'active avec sa case, ils ne peuvent pas se croiser.
+3. **Durées**, entre l'heure cible et l'arrêt : **−** et **+** règlent le chauffage après la cible et la préchauffe, la barre montre le résultat. Les deux ne peuvent pas se chevaucher.
 4. **Créer l'automation**. Pour la corriger plus tard : même bouton, puis **Mettre à jour l'automation**.
+
+<img src="../images/heating-automation_fr.png" alt="Réglages de l'automatisation de chauffage (exemple)" width="380">
 
 ## Ce qu'elle fait
 
@@ -25,7 +27,7 @@ SmartHRT calcule **quand** chauffer, il ne commande pas les radiateurs. Une auto
 | **Arrêt** | à l'heure d'arrêt de la carte | |
 | **Relance** | calculée par SmartHRT | chauffage en boost jusqu'à l'heure cible |
 | **Cible** | à l'heure cible | chauffage normal |
-| **Chauffage après la cible** (option) | pendant M minutes (5 par défaut) | Puis la pièce garde sa chaleur un moment. Décoché : rien après l'heure cible. Repère au bout de la barre : jusqu'à l'arrêt |
+| **Chauffage après la cible** (option) | pendant M minutes (5 par défaut) | Puis la pièce garde sa chaleur un moment. "Non" : rien après l'heure cible. Au maximum : jusqu'à l'arrêt |
 
 Si l'heure cible ou l'arrêt change ensuite (réveil, Soirée), les durées sont gardées. Si elles se chevauchent, la préchauffe l'emporte : le chauffage reste allumé jusqu'à l'arrêt.
 
@@ -52,7 +54,7 @@ Une fenêtre ouverte plus de 5 minutes (réglable) coupe le chauffage, et le ref
 
 ## Annexe : écrire votre propre automatisation
 
-Sur la carte : bouton **thermostat** → **mon automation**, ou `automation: automation.mon_chauffage` dans son YAML. Le blueprint suffit dans la plupart des cas.
+Sur la carte : ⚙ → **Automatisation** → **mon automation**, ou `automation: automation.mon_chauffage` dans son YAML. Le blueprint suffit dans la plupart des cas.
 
 Les règles à suivre :
 

@@ -981,7 +981,7 @@ if (!customElements.get('smarthrt-orchestrator-card')) {
   customElements.define('smarthrt-orchestrator-card', SmartHRTOrchestratorCard);
   customElements.define('smarthrt-orchestrator-card-editor', SmartHRTOrchestratorCardEditor);
   window.customCards = window.customCards || [];
-  window.customCards.push({ type: 'smarthrt-orchestrator-card', name: 'SmartHRT Orchestrator Card', description: 'Heating modes, return date and typical week for SmartHRT', documentationURL: 'https://github.com/ebozonne/smartHRT-card2',
+  window.customCards.push({ type: 'smarthrt-orchestrator-card', name: 'SmartHRT Orchestrator Card', get description() { const t = { en: 'Heating modes, return date and typical week for SmartHRT', fr: 'Modes de chauffage, date de retour et semaine type pour SmartHRT', de: 'Heizmodi, Rückkehrdatum und typische Woche für SmartHRT', es: 'Modos de calefacción, fecha de regreso y semana tipo para SmartHRT', it: 'Modalità di riscaldamento, data di ritorno e settimana tipo per SmartHRT' }; return t[(document.querySelector('home-assistant')?.hass?.language || 'en').split('-')[0]] || t.en; }, documentationURL: 'https://github.com/ebozonne/smartHRT-card2',
     // Proposed by Home Assistant when the mode, the return date or the evening switch is picked for a new card
     getEntitySuggestion: (hass, id) => {
       const e = hass.entities?.[id];

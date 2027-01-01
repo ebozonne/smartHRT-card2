@@ -54,6 +54,6 @@ if (!customElements.get('smarthrt-more-info')) customElements.define('smarthrt-m
 if (!customElements.get(TAG)) {
   customElements.define(TAG, SmartHRTDashboard);
   window.customStrategies = window.customStrategies || [];
-  window.customStrategies.push({ type: 'smarthrt', strategyType: 'dashboard', name: 'SmartHRT', description: 'All the SmartHRT cards, kept up to date', documentationURL: 'https://github.com/ebozonne/smartHRT-card2' });
+  window.customStrategies.push({ type: 'smarthrt', strategyType: 'dashboard', name: 'SmartHRT', get description() { const t = { en: 'All the SmartHRT cards, kept up to date', fr: 'Toutes les cartes SmartHRT, toujours à jour', de: 'Alle SmartHRT-Karten, immer aktuell', es: 'Todas las tarjetas SmartHRT, siempre al día', it: 'Tutte le schede SmartHRT, sempre aggiornate' }; return t[(document.querySelector('home-assistant')?.hass?.language || 'en').split('-')[0]] || t.en; }, documentationURL: 'https://github.com/ebozonne/smartHRT-card2' });
 }
 })();

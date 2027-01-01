@@ -6,10 +6,12 @@ SmartHRT computes **when** to heat, it does not drive the heaters. One automatio
 
 ## Create or change it
 
-1. On the card: ⚙, then the **thermostat** button (administrators).
+1. On the card: ⚙, then **Automation** (administrators).
 2. **SmartHRT automation**: choose one or more heaters (switch, pilot wire `select`, `climate`) and the options.
-3. **Time bar**, between the target hour and the stop: the left mark ends the heating after the target, the right one starts the preheat. Each one has its checkbox, they cannot cross.
+3. **Durations**, between the target hour and the stop: **−** and **+** set the heating after the target and the preheat, the bar shows the result. The two cannot overlap.
 4. **Create the automation**. To correct it later: same button, then **Update the automation**.
+
+<img src="../images/heating-automation.png" alt="Settings of the heating automation (example)" width="380">
 
 ## What it does
 
@@ -25,7 +27,7 @@ SmartHRT computes **when** to heat, it does not drive the heaters. One automatio
 | **Stop** | at the stop hour of the card | |
 | **Recovery** | computed by SmartHRT | boost heating until the target hour |
 | **Target** | at the target hour | normal heating |
-| **Heating after the target** (option) | for M minutes (default 5) | Then the room keeps its heat for a while. Unchecked: nothing after the target hour. Mark at the end of the bar: until the stop |
+| **Heating after the target** (option) | for M minutes (default 5) | Then the room keeps its heat for a while. "No": nothing after the target hour. At its maximum: until the stop |
 
 If the target hour or the stop changes later (alarm, evening), the durations are kept. If they overlap, the preheat wins: the heating stays on until the stop.
 
@@ -52,7 +54,7 @@ A window open for more than 5 minutes (adjustable) stops the heating, and the co
 
 ## Appendix: write your own automation
 
-On the card: **thermostat** button → **my own automation**, or `automation: automation.my_heating` in its YAML. The blueprint is enough in most cases.
+On the card: ⚙ → **Automation** → **my own automation**, or `automation: automation.my_heating` in its YAML. The blueprint is enough in most cases.
 
 The rules to follow:
 
